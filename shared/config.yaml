@@ -1,0 +1,144 @@
+# Pipeline defaults. Edit freely — every script reads this file.
+
+ffmpeg: /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg     # full build (zscale for PS5 HDR -> SDR)
+ffprobe: /opt/homebrew/opt/ffmpeg-full/bin/ffprobe
+
+whisper:
+  model: mlx-community/whisper-large-v3-turbo
+  language: en              # GTA dialogue is English; auto-detect (null) once misread a file as Japanese
+  initial_prompt: "Gameplay video. Hindi aur English mix dialogue."
+
+proxy:                      # low-res SDR copy used for analysis + previews
+  height: 720
+  fps: 30
+
+tonemap: hable              # HDR -> SDR curve (hable | mobius | reinhard)
+
+analysis:
+  dead_min_seconds: 4       # low-motion + quiet stretch must last this long to be flagged
+  spike_db: 8               # loudness jump above rolling median that counts as a spike
+
+long:
+  height: 2160              # final export height (2160 = 4K, 1080 = Full HD)
+  max_fps: 60
+  encoder: h264_videotoolbox   # fast hardware encode; use libx264 for max quality (slow)
+  hdr: keep                 # keep = HDR recordings stay HDR, stream-copied (YouTube shows HDR + makes its own SDR); tonemap = convert to SDR (re-encode)
+  fix_vp9_range: true       # PS5 VP9 says 'full range' in every frame but is limited: fix the flag (lossless) or YouTube washes it out
+  copy_video: true          # no cuts needing blur/HDR fix -> stream-copy the PS5 video (zero quality loss)
+  video_bitrate: 100M       # only when a re-encode is unavoidable (censor/HDR): well above the PS5's ~48M VP9
+  x264_crf: 17
+  audio_fade: 0.12
+  video_lang: hi            # only this language gets a rendered video; others = audio track only          # seconds of fade on every cut (avoids clicks)
+
+shorts:
+  width: 1080
+  height: 1920
+  max_fps: 60
+  video_bitrate: 30M        # Shorts must be re-encoded (9:16 crop): keep it well above YouTube's 12M for 1080p60
+  default_layout: center    # center | blur | follow
+  min_len: 15
+  max_len: 60
+
+audio:
+  loudness: -14             # LUFS (YouTube target)
+  true_peak: -1.5
+  limiter_headroom: 2.5      # extra dB below true_peak for the limiter: AAC encoding overshoots (Part 12 gunfire hit -0.5 dBFS at 1.5)
+  duck_threshold: 0.02      # how easily narration ducks game audio
+  duck_ratio: 4             # game dips a little under narration / your voice (like most YouTubers); 10 = strong dip
+
+voice:
+  engine: kokoro            # kokoro | parler
+  language: en              # en (default for now) | hi
+  kokoro_voice: channel     # a profile name below, or a stock voice (am_michael, hm_omega, ...)
+  kokoro_speed: 1.0
+  profiles:                 # custom channel voices = blend of Kokoro voices + pitch + EQ/compression
+    channel: &energetic     # <- the channel's signature voice (chosen 2026-11-17: energetic)
+      lang: en
+      blend: {am_puck: 0.5, am_fenrir: 0.5}
+      speed: 1.1
+      pitch: 1.0
+      fx: &fx [highpass=f=70, "equalizer=f=180:t=q:w=1:g=2", "equalizer=f=3500:t=q:w=1.2:g=3",
+               "acompressor=threshold=0.12:ratio=3:attack=8:release=120:makeup=1.4"]
+    energetic: *energetic
+    storyteller: {lang: en, blend: {am_michael: 0.6, am_onyx: 0.4}, speed: 1.0, pitch: 0.97, fx: *fx}
+    deep_hype: {lang: en, blend: {am_onyx: 0.5, am_fenrir: 0.3, bm_george: 0.2}, speed: 1.05, pitch: 0.94, fx: *fx}
+    hindi_parler:           # previous Hindi narrator = Indic Parler "Rohit", fast (free, local; backup)
+      lang: hi
+      engine: parler
+      description: "Rohit speaks in an energetic, expressive and engaging tone at a fairly fast pace, like a gaming YouTuber. The recording is very clear, close-up, with no background noise."
+      speed: 1.12
+      fx: *fx
+    hindi:                  # DEFAULT Hindi narrator = Google Gemini TTS, voice Puck (chosen 2026-11-27: "much more natural")
+      lang: hi
+      engine: gemini
+      voice: Puck
+      fx: *fx
+    hindi_kokoro: {lang: hi, blend: {hm_psi: 0.6, hm_omega: 0.4}, speed: 1.35, pitch: 1.0, fx: *fx}   # old robotic voice
+  moods:                    # per-line "mood" in voiceover json: the voice matches the scene (user rule 2026-11-27)
+    warm:      {gemini: "Say this in Hindi like a warm, friendly Indian gaming YouTuber greeting his viewers:", speed: 1.1, pitch: 1.0, gain: 1.0, description: "Rohit speaks in a warm, friendly and welcoming tone at a natural pace, like greeting friends. The recording is very clear, close-up, with no background noise."}
+    funny:     {gemini: "Say this in Hindi like a fun Indian gaming YouTuber, amused and playful, holding back a laugh:", speed: 1.15, pitch: 1.04, gain: 1.0, description: "Rohit speaks in a slightly high-pitched, happy, cheerful and playful tone with a smile, at a fairly fast pace, like joking with friends. The recording is very clear, close-up, with no background noise."}
+    excited:   {gemini: "Say this in Hindi like an excited Indian gaming YouTuber, energetic and fast:", speed: 1.18, pitch: 1.05, gain: 1.0, description: "Rohit speaks with excitement and energy, expressive and fast, like reacting to an action scene. The recording is very clear, close-up, with no background noise."}
+    action:    {gemini: "Say this in Hindi fast and intense, like an Indian YouTuber commentating a chase or shootout with urgency:", speed: 1.2, pitch: 1.04, gain: 1.0, description: "Rohit speaks fast, loud and intense, with urgency, like commentating a chase or a shootout. The recording is very clear, close-up, with no background noise."}
+    tense:     {gemini: "Say this in Hindi in a tense, focused, slightly hushed voice, like danger is close:", speed: 1.08, pitch: 0.97, gain: 0.95, description: "Rohit speaks in a tense, focused and urgent tone, slightly low-pitched, like something dangerous is about to happen. The recording is very clear, close-up, with no background noise."}
+    serious:   {gemini: "Say this in Hindi in a calm, serious, sincere voice, like explaining an important moment in the story:", speed: 1.0, pitch: 0.96, gain: 0.92, description: "Rohit speaks in a serious, calm and slightly low tone at a moderate pace, like narrating an important moment. The recording is very clear, close-up, with no background noise."}
+    emotional: {gemini: "Say this in Hindi softly and slowly, with emotion and a little sadness:", speed: 0.94, pitch: 0.95, gain: 0.85, description: "Rohit speaks softly and slowly in a sad, emotional and gentle tone, like talking about a painful memory. The recording is very clear, close-up, with no background noise."}
+    mystery:   {gemini: "Say this in Hindi slowly in a low, mysterious voice, building suspense like a storyteller:", speed: 0.96, pitch: 0.95, gain: 0.85, description: "Rohit speaks slowly in a soft, low and mysterious tone, building suspense. The recording is very clear, close-up, with no background noise."}
+    scary:     {gemini: "Say this in Hindi in a nervous, whispery, scared voice:", speed: 0.95, pitch: 0.94, gain: 0.82, description: "Rohit speaks in a hushed, low and nervous tone, slowly, like something scary is nearby. The recording is very clear, close-up, with no background noise."}
+    calm:      {gemini: "Say this in Hindi relaxed and easy-going, like enjoying a peaceful drive:", speed: 1.0, pitch: 0.99, gain: 0.9, description: "Rohit speaks in a relaxed, calm and easy-going tone at a gentle pace, like enjoying a peaceful drive. The recording is very clear, close-up, with no background noise."}
+    curious:   {gemini: "Say this in Hindi curious and a little surprised, like pointing out a cool hidden detail:", speed: 1.1, pitch: 1.02, gain: 1.0, description: "Rohit speaks in a curious, interested and slightly surprised tone, like pointing out a cool hidden detail. The recording is very clear, close-up, with no background noise."}
+    victory:   {gemini: "Say this in Hindi proud and happy, like celebrating a big win:", speed: 1.15, pitch: 1.04, gain: 1.0, description: "Rohit speaks in a proud, happy and triumphant tone, like celebrating a win. The recording is very clear, close-up, with no background noise."}
+    sarcastic: {gemini: "Say this in Hindi with dry, teasing sarcasm and a small laugh:", speed: 1.05, pitch: 1.0, gain: 0.95, description: "Rohit speaks in a dry, teasing and sarcastic tone with a little laugh, like making fun of a silly moment. The recording is very clear, close-up, with no background noise."}
+  gemini:                   # Google Gemini TTS (free AI Studio key in ~/.config/gemini_key; text is sent to Google)
+    model: gemini-3.8-flash-tts
+    voice: Puck              # Puck = upbeat male; alternatives: Fenrir (excitable), Charon (informative), Orus (firm)
+    key_file: ~/.config/gemini_key
+    daily_limit: 80          # max Gemini calls per day (prepaid ₹500, no auto top-up); then the free voice takes over
+    fallback: hindi_parler   # free local voice used when Gemini is capped / out of balance
+    style: "Say this in Hindi like a natural, friendly Indian gaming YouTuber explaining the story to his viewers:"
+  parler_model: ai4bharat/indic-parler-tts
+  parler_description: "Rohit speaks in a clear, expressive and engaging tone at a moderate pace. The recording is very high quality with no background noise."
+  pronounce:                # words the TTS says wrong -> spelling that sounds right (tested with Whisper)
+    hi:                     # applied for every Hindi engine first (normalise to one spelling)
+      "जी टी ए सिक्स": "जीटीए 6"
+      "जीटीए सिक्स": "जीटीए 6"
+      "GTA 6": "जीटीए 6"
+      "GTA VI": "जीटीए 6"
+    hi_kokoro: {}           # Kokoro says "जीटीए 6" correctly
+    hi_gemini: {}           # Gemini reads "जीटीए 6" naturally (checked with Whisper)
+    hi_parler:              # Parler reads the digit 6 as "chhe" -> spell it out
+      "जीटीए 6": "जी टी ए सिक्स"
+  my_voice:                 # the user's OWN recorded voice: `./vp enhance-voice` (chosen 2026-11-27: "slightly deeper")
+    isolate: true           # Demucs voice isolation first (removes room/background noise)
+    pitch: 0.95             # ~5% deeper (1.0 = unchanged; keep >= 0.90 or it sounds processed)
+    chain: "highpass=f=80,afftdn=nr=10:nf=-55,equalizer=f=320:t=q:w=1.2:g=-2.5,equalizer=f=3500:t=q:w=1.2:g=3,highshelf=f=9000:g=2,deesser=i=0.4,acompressor=threshold=0.1:ratio=3:attack=5:release=90:makeup=1.6,agate=threshold=0.02:ratio=3:range=0.1:attack=5:release=200,lowshelf=f=160:g=3"
+    loudness: -16           # LUFS for the cleaned voice file (the final mix still goes to -14)
+  max_pause: 0.14           # longest pause allowed INSIDE a line (natural flow, no robotic gaps)
+  max_speed: 1.12           # max speed-up when a line is longer than its slot
+  max_event_delay: 3.0      # LATE warning: a reacting line must start within 3s after its event_end (user rule 2026-12-02)
+  gap: 0.15
+
+captions:                   # passed to the Remotion caption templates
+  font: Poppins
+  words_per_page: 3
+  color: "#FFFFFF"
+  highlight: "#FFD400"
+  stroke: "#000000"
+  size: 84                  # px at 1080 wide
+  position: 0.66            # vertical position (0 top .. 1 bottom), stays above Shorts UI
+  uppercase: true
+
+upload:                     # YouTube Studio defaults, merged into every output/metadata.json entry
+  category: Gaming
+  language: English         # video + title/description language
+  caption_language: English
+  audience: "No, it's not made for kids"
+  age_restriction: "No"
+  visibility: Public        # or schedule with the per-clip publish time
+  license: Standard YouTube License
+  allow_embedding: true
+  comments: "On (hold potentially inappropriate comments)"
+  remixing: Allow video and audio remixing
+  paid_promotion: "No"
+  altered_content: "No: the AI narrator isn't a real person, and nothing realistic is faked"
+  timezone: IST (UTC+5:30)
+  follow_line: "Follow for daily GTA 6 tips through launch week."

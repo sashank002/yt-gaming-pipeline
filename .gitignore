@@ -1,0 +1,42 @@
+# videos, audio and per-video work
+1-long-form/
+2-shorts/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.m4a
+*.mp3
+yt_test.webm
+
+# private brand assets (own voice, game screenshots, licensed music)
+shared/brand/voice_samples/
+shared/brand/thumbs/
+shared/brand/music/*
+!shared/brand/music/.keep
+shared/brand/.gemini_usage.json
+
+# models (downloadable)
+shared/models/*.pt
+
+# local app state
+app/app.db
+app/app.db-*
+
+# environments and builds
+.venv/
+node_modules/
+app/web/dist/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+
+# secrets, in case one is ever put here by mistake
+.env*
+*.key
+*gemini_key*
+.claude/settings.local.json
+
+# macOS
+.DS_Store
