@@ -10,12 +10,14 @@ from common import Project, log
 
 
 def _size(p):
+    """Size in bytes of a file, or of everything inside a folder."""
     if p.is_file():
         return p.stat().st_size
     return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
 
 
 def _gb(n):
+    """Readable size: '4.2 GB' or '350 MB'."""
     return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
 
 
@@ -41,6 +43,7 @@ def _trash(p):
 
 
 def cleanup(proj_dir, confirm=False, keep_lang="hi"):
+    """After upload: keep only the final Hindi video (renamed <game>_<n>.mp4), move everything else to the Trash. Dry run unless confirm=True."""
     p = Project(proj_dir)
     finals = sorted(p.out.glob(f"*_{keep_lang}.mp4")) or sorted(p.out.glob("*.mp4"))
     finals = [f for f in finals if "_audio_" not in f.name]

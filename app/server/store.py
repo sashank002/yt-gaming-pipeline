@@ -15,16 +15,19 @@ _lock = threading.Lock()
 
 
 def now():
+    """Current local time as text, e.g. '2026-12-04T18:30:00'."""
     return datetime.datetime.now().isoformat(timespec="seconds")
 
 
 def _conn():
+    """Open a connection to app/app.db (rows behave like dicts)."""
     c = sqlite3.connect(DB, check_same_thread=False)
     c.row_factory = sqlite3.Row
     return c
 
 
 def init():
+    """Create the database tables if they don't exist yet."""
     with _lock, _conn() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS approvals (
@@ -41,6 +44,7 @@ def init():
 
 
 def file_hash(path):
+    """Short sha256 of a file's contents (None if missing). A changed file = a different hash."""
     p = Path(path)
     return hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.exists() else None
 
@@ -48,6 +52,7 @@ def file_hash(path):
 # ---------------------------------------------------------------- approvals
 
 def approve(project, item, path, note=""):
+    """Approve a file: store its current hash, so any later edit makes the approval invalid."""
     h = file_hash(path)
     if h is None:
         raise ValueError(f"nothing to approve: {Path(path).name} does not exist")
@@ -58,6 +63,7 @@ def approve(project, item, path, note=""):
 
 
 def unapprove(project, item, reason="undo"):
+    """Remove an approval (or a flag) and log why."""
     with _lock, _conn() as c:
         n = c.execute("DELETE FROM approvals WHERE project=? AND item=?", (project, item)).rowcount
     if n:
@@ -84,10 +90,12 @@ def set_flag(project, item, note=""):
 
 
 def clear_flag(project, item):
+    """Remove a yes/no flag such as 'uploaded'."""
     unapprove(project, item, "flag cleared")
 
 
 def flag(project, item):
+    """Read a yes/no flag: {at, note} if set, else None."""
     with _lock, _conn() as c:
         r = c.execute("SELECT approved_at, note FROM approvals WHERE project=? AND item=? AND file_hash='flag'",
                       (project, item)).fetchone()
@@ -97,6 +105,7 @@ def flag(project, item):
 # ---------------------------------------------------------------- jobs
 
 def save_job(j):
+    """Save a job's status, progress and log (last 20,000 chars) to the database."""
     with _lock, _conn() as c:
         c.execute("INSERT OR REPLACE INTO jobs VALUES (?,?,?,?,?,?,?,?)",
                   (j["id"], j["project"], j["action"], j["status"], j.get("progress"), j.get("started_at"),
@@ -104,6 +113,7 @@ def save_job(j):
 
 
 def recent_jobs(limit=30):
+    """Latest jobs from the database, newest first."""
     with _lock, _conn() as c:
         rows = c.execute("SELECT * FROM jobs ORDER BY started_at DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
@@ -112,12 +122,14 @@ def recent_jobs(limit=30):
 # ---------------------------------------------------------------- audit log
 
 def log_event(project, type_, detail):
+    """Add an entry to the audit log (who did what, when)."""
     with _lock, _conn() as c:
         c.execute("INSERT INTO events (project, at, type, detail) VALUES (?,?,?,?)",
                   (project, now(), type_, json.dumps(detail, ensure_ascii=False)))
 
 
 def events(project, limit=50):
+    """Latest audit-log entries for a part."""
     with _lock, _conn() as c:
         rows = c.execute("SELECT at, type, detail FROM events WHERE project=? ORDER BY id DESC LIMIT ?",
                          (project, limit)).fetchall()

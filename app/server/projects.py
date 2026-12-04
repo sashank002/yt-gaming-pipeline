@@ -21,6 +21,7 @@ EVENT_DELAY = lambda: cfg()["voice"].get("max_event_delay", 3.0)  # noqa: E731
 
 
 def jload(path, default=None):
+    """Read a JSON file; return default if it's missing or broken."""
     try:
         return json.loads(Path(path).read_text())
     except Exception:
@@ -28,6 +29,7 @@ def jload(path, default=None):
 
 
 def secs(t):
+    """Time text like '12:34.5' (or a number) -> seconds."""
     if t is None:
         return None
     if isinstance(t, (int, float)):
@@ -39,6 +41,7 @@ def secs(t):
 
 
 def long_dir(name):
+    """Folder of a long-form part; refuses names outside 1-long-form/projects (path-traversal guard)."""
     d = (LONG / name).resolve()
     if LONG.resolve() not in d.parents or not d.is_dir():  # path-traversal guard: must stay inside 1-long-form/projects
         raise ValueError(f"unknown project: {name}")
@@ -48,6 +51,7 @@ def long_dir(name):
 # ---------------------------------------------------------------- list + stage
 
 def stage_of(name):
+    """Where a part is in the workflow: new, cut list, script draft, rendered, uploaded, cleaned..."""
     d = long_dir(name)
     w, o = d / "work", d / "output"
     outs = [f.name for f in o.glob("*.mp4")] if o.exists() else []
@@ -74,6 +78,7 @@ def _final_built(w):
 
 
 def waiting_for(name, stage):
+    """What the user needs to do next for a stage (None if nothing)."""
     return {"script draft": "Review and approve the commentary script",
             "cut list": "Review the cut list",
             "rendered": "Upload to YouTube, then confirm the upload",
@@ -81,6 +86,7 @@ def waiting_for(name, stage):
 
 
 def list_projects():
+    """All long-form parts with their stage, for the sidebar."""
     out = []
     for game in sorted(p for p in LONG.iterdir() if p.is_dir()):
         nums = sorted((p for p in game.iterdir() if p.is_dir()), key=lambda p: (not p.name.isdigit(), p.name.zfill(4)))
@@ -98,6 +104,7 @@ REPORT_RE = re.compile(r"#(\d+) (\d+):([\d.]+)–(\d+):([\d.]+) \(([\d.]+)s, x([
 
 
 def read_report(path):
+    """Parse work/vo*/report.txt -> exact start/end and notes per line number."""
     out = {}
     if Path(path).exists():
         for line in Path(path).read_text().splitlines():
@@ -109,6 +116,7 @@ def read_report(path):
 
 
 def report_flags(note):
+    """Turn a report note (LATE, MOVED, OVERFLOWS...) into warnings for the editor."""
     flags = []
     if "LATE" in note:
         flags.append(("error", "LATE", re.search(r"LATE \+[\d.]+s", note)[0] + " after its event"))
@@ -124,6 +132,7 @@ def report_flags(note):
 
 
 def dialogue(name):
+    """In-game dialogue stretches on the assembled timeline ([] if not available)."""
     try:
         from render import dialogue_intervals
         return [list(x) for x in dialogue_intervals(Project(str(long_dir(name))))]
@@ -168,6 +177,7 @@ def check_lines(lines, dlg, duration, kind="long"):
 
 
 def fmt(t):
+    """Seconds -> 'm:ss.s'."""
     return f"{int(t // 60)}:{t % 60:04.1f}"
 
 
@@ -182,10 +192,12 @@ def duration_of(w):
 
 
 def duration(name):
+    """Video length for a part (assembled if cut, else source)."""
     return duration_of(long_dir(name) / "work")
 
 
 def detail(name):
+    """Everything the Commentary editor needs: lines with timings and warnings, approvals, voices, recordings, dialogue."""
     d = long_dir(name)
     w = d / "work"
     hi, en = jload(w / "voiceover_hi.json", {"lines": []}), jload(w / "voiceover.json", {"lines": []})
@@ -240,6 +252,7 @@ def detail(name):
 
 
 def _gemini_today():
+    """Gemini TTS calls made today and the daily limit."""
     import datetime
     u = jload(ROOT / "shared" / "brand" / ".gemini_usage.json", {}) or {}
     return {"calls": u.get(datetime.date.today().isoformat(), 0),
@@ -293,6 +306,7 @@ def save_script(name, lines):
 
 
 def _move_recordings(mv, orig_order, old_count):
+    """After lines are added/removed/reordered, rename myvoice/line_NN files so each recording stays with its line."""
     if not mv.is_dir():
         return
     files = {n: [f for f in mv.glob(f"line_{n:02d}.*") if f.suffix.lower() != ".md"] for n in range(1, old_count + 1)}
@@ -317,12 +331,14 @@ def _move_recordings(mv, orig_order, old_count):
 
 
 def _write_script_md(w, hi_lines):
+    """Write work/voiceover_script.md: the readable commentary table."""
     rows = "\n".join(f"| {i} | {fmt(secs(l['at']))} | {l.get('mood', '')} | {l.get('caption', '')}"
                      f"{' *(over dialogue)*' if l.get('over_dialogue') else ''} |" for i, l in enumerate(hi_lines, 1))
     (w / "voiceover_script.md").write_text("# Commentary\n\n| # | At | Mood | Hinglish |\n|---|---|---|---|\n" + rows)
 
 
 def resolve_media(name, rel):
+    """Path of a file inside the part folder; refuses anything outside it."""
     base = long_dir(name)
     f = (base / rel).resolve()
     if base.resolve() not in f.parents or not f.is_file():
@@ -346,6 +362,7 @@ def frames(name, start, end, every=1.5):
         t += every
 
     def grab(tt):
+        """Save (or reuse) one small proxy frame at time t."""
         f = cache / f"{tt:.1f}.jpg"
         if not f.exists():
             subprocess.run([cfg()["ffmpeg"], "-nostdin", "-loglevel", "error", "-y", "-ss", f"{tt:.2f}", "-i", str(proxy),

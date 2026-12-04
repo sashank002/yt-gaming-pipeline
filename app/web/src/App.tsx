@@ -18,6 +18,7 @@ const TABS = [
 type Tab = typeof TABS[number][0];
 type View = { kind: "dashboard" } | { kind: "new" } | { kind: "part"; name: string; tab: Tab };
 
+/** The whole app: sidebar (Dashboard, New part, parts list), the open screen, and the live jobs panel. */
 export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [view, setView] = useState<View>(() => {
@@ -26,6 +27,7 @@ export default function App() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [jobsDone, setJobsDone] = useState(0);   // bumps when any job finishes -> screens reload
 
+  /** Reload the parts list. */
   const reloadProjects = () => api.projects().then(setProjects).catch(() => {});
   useEffect(() => { reloadProjects(); }, []);
   useEffect(() => { try { localStorage.setItem("studio.view", JSON.stringify(view)); } catch { /* private mode */ } }, [view]);
@@ -42,6 +44,7 @@ export default function App() {
     return () => es.close();
   }, []);
 
+  /** Open a part on a tab. */
   const open = (name: string, tab: string = "script") => setView({ kind: "part", name, tab: tab as Tab });
   const selected = view.kind === "part" ? view.name : null;
   const sel = projects.find((p) => p.name === selected);

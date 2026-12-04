@@ -11,11 +11,13 @@ from common import (Project, cfg, even, ffmpeg, fmt_time, log, parse_time, probe
 def intermediate_args(kind):
     # final-quality video (so finish can stream-copy it) + PCM audio in .mov:
     # concat-safe, no AAC priming gaps
+    """Encoder flags for cut pieces: final-quality video + PCM audio, so pieces join cleanly."""
     return [*video_encode_args(kind), "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
 
 
 def encode_piece(src, a, b, vf, out, fade=0.0, filter_complex=False, kind="long", af_extra="",
                  fade_in=True, fade_out=True):
+    """Encode one kept piece (src from a to b) with a video filter and short audio fades at the edges."""
     d = b - a
     args = ["-ss", f"{a:.3f}", "-t", f"{d:.3f}", "-i", src["path"]]  # input-seek to the piece start, read exactly d seconds
     if src["audio_tracks"] == 0:
@@ -53,6 +55,7 @@ def encode_tracked(src, a, b, base_vf, box_items, w, h, mask, mask_off, out, fad
 
 
 def concat(parts, out, workdir):
+    """Join encoded pieces into one file without re-encoding (ffmpeg concat demuxer)."""
     if len(parts) == 1:
         parts[0].replace(out)
         return out
@@ -66,6 +69,7 @@ def concat(parts, out, workdir):
 
 
 def target_fps(media, kind):
+    """Output fps: the highest source fps, capped by config max_fps."""
     return min(max(s["fps"] for s in media["sources"]), cfg()[kind]["max_fps"])
 
 
@@ -78,6 +82,7 @@ def assembled(p):
 
 
 def keyframes(path):
+    """Times of all keyframes in a video (stream copy can only start cleanly on one)."""
     r = subprocess.run([cfg()["ffprobe"], "-v", "error", "-select_streams", "v:0", "-show_entries",
                         "packet=pts_time,flags", "-of", "csv=p=0", str(path)], capture_output=True, text=True)
     return sorted(float(t) for t, f in (l.split(",")[:2] for l in r.stdout.splitlines() if "," in l)  # csv rows 'pts_time,flags'; keep times of packets flagged K (keyframe)
@@ -127,6 +132,7 @@ def copy_segments(media, keep, fade, tmp):
 # ---------------------------------------------------------------- long-form
 
 def load_cutlist(p):
+    """Read work/cutlist.json and turn the keep start/end times into seconds."""
     if not p.has("cutlist.json"):
         raise SystemExit("no work/cutlist.json yet (Claude writes it after reviewing timeline.md)")
     cl = p.load("cutlist.json")
@@ -137,6 +143,7 @@ def load_cutlist(p):
 
 
 def cut_long(proj_dir, preview=False):
+    """Build the assembled video from cutlist.json (4K, or 720p with preview) + cutmap.json + chapters.txt."""
     p = Project(proj_dir)
     media = p.media()
     cl, keep = load_cutlist(p)
@@ -352,6 +359,7 @@ def finish(video_in, out, kind, narration=None, overlays=(), music=None, music_d
     ceiling = 10 ** ((a["true_peak"] - a.get("limiter_headroom", 1.5)) / 20)   # extra room: AAC overshoots, more on gunfire
 
     def chain(g):
+        """Audio filter chain: mix, gain g dB, then a true-peak limiter."""
         return (f"{mix},volume={g:.2f}dB,aresample=192000,"  # 4x oversampling so the limiter catches inter-sample (true) peaks
                 f"alimiter=limit={ceiling:.4f}:attack=1:release=80:level=false,aresample=48000")
 

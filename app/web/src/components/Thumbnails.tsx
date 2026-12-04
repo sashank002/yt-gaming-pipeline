@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, fmt, media, parseTime } from "../api";
 import type { Job, ThumbsView } from "../types";
 
+/** Thumbnails tab: pick a moment, grab a 4K still, render thumbnail options. */
 export default function Thumbnails({ name, jobs, jobsDone }: { name: string; jobs: Job[]; jobsDone: number }) {
   const [v, setV] = useState<ThumbsView | null>(null);
   const [t, setT] = useState(60);
@@ -14,6 +15,7 @@ export default function Thumbnails({ name, jobs, jobsDone }: { name: string; job
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
   const ver = `&v=${jobsDone}`;
 
+  /** Load thumbnails and stills. */
   const load = () => api.thumbs(name).then((x) => {
     setV(x);
     const used = new Set(x.thumbnails.map((f) => f.match(/thumbnail_(\w+)\.jpg/)?.[1]));
@@ -27,11 +29,13 @@ export default function Thumbnails({ name, jobs, jobsDone }: { name: string; job
     return () => clearTimeout(h);
   }, [t, v?.has_proxy, name]);
 
+  /** Grab a full 4K still at the chosen time. */
   const grab = async () => {
     setBusy(true); setErr(null);
     try { const r = await api.still(name, t); setStill(r.file); setWarn(r.warning); await load(); }
     catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  /** Queue the thumbnail render. */
   const render = async () => {
     if (!still) return;
     try { setErr(null); await api.submit(name, "thumbnail", { image: still, ...form }); }

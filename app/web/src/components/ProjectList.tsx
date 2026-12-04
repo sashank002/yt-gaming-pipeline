@@ -5,6 +5,7 @@ export const STAGE_COLOR: Record<string, string> = {
   approved: "bg-sky-700", voiced: "bg-sky-600", rendered: "bg-emerald-700", uploaded: "bg-emerald-900 text-emerald-200", cleaned: "bg-zinc-800 text-zinc-400",
 };
 
+/** Sidebar list of parts, grouped by game, with stage colours. */
 export default function ProjectList({ projects, selected, onSelect }: {
   projects: ProjectSummary[]; selected: string | null; onSelect: (n: string) => void;
 }) {

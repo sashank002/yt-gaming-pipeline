@@ -4,6 +4,7 @@ import type { Line, Warning } from "../types";
 
 const ZOOMS = [1, 2, 4, 8, 16, 32];   // pixels per second
 
+/** Video timeline: lines, game dialogue, chapters and the playhead; drag a line to move it. */
 export default function Timeline({ duration, lines, dialogue, chapters, time, selected, warnings, dirty, onSeek, onSelect, onMove }: {
   duration: number; lines: Line[]; dialogue: [number, number][]; chapters: { at: number; title: string }[];
   time: number; selected: number | null; warnings: (i: number) => Warning[]; dirty: boolean;
@@ -43,6 +44,7 @@ export default function Timeline({ duration, lines, dialogue, chapters, time, se
   const step = pps >= 8 ? 10 : pps >= 2 ? 30 : 60;
   for (let t = 0; t <= duration; t += step) ticks.push(t);
 
+  /** Click on the bar to seek there. */
   const clickSeek = (e: React.MouseEvent) => {
     const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
     onSeek((e.clientX - r.left) / pps);

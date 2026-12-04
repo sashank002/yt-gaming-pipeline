@@ -66,12 +66,14 @@ def next_number(game):
 
 
 def _w(name):
+    """The part's work/ folder."""
     return projects.long_dir(name) / "work"
 
 
 # ---------------------------------------------------------------- dashboard
 
 def dashboard():
+    """Data for the Dashboard: parts, Shorts jobs, disk space, Trash size, Gemini usage, waiting list."""
     parts = projects.list_projects()
     for p in parts:
         p["size"] = _du(LONG / p["name"])
@@ -94,6 +96,7 @@ def dashboard():
 # ---------------------------------------------------------------- new part
 
 def recordings():
+    """Recordings available for a new part, which part already uses each, and the next number per game."""
     linked = _raw_inodes()
     files = []
     for d in recording_dirs():
@@ -108,6 +111,7 @@ def recordings():
 
 
 def new_part(game, number, path, nudity=False):
+    """Create the next part: check the rules, hard-link the recording into raw/, queue prep (and nudity if asked)."""
     if not re.fullmatch(r"\d{1,4}", str(number)):
         raise ValueError("the folder name must be the series number (e.g. 14), never a description")
     if not re.fullmatch(r"[\w .-]{1,40}", game) or game.startswith("."):
@@ -140,6 +144,7 @@ def new_part(game, number, path, nudity=False):
 # ---------------------------------------------------------------- cut list
 
 def _merge(iv, gap=1.0):
+    """Join time ranges that overlap or are less than gap seconds apart."""
     out = []
     for a, b in sorted(iv):
         if out and a <= out[-1][1] + gap:
@@ -155,6 +160,7 @@ def min_cut():
 
 
 def cutlist_view(name):
+    """Data for the Cut list tab: keeps, cuts, chapters, censors, detected static/black stretches, approval."""
     w = _w(name)
     cl = jload(w / "cutlist.json", None)
     an = jload(w / "analysis.json", {}) or {}
@@ -249,6 +255,7 @@ def proxy_frames(name, times):
     cache.mkdir(exist_ok=True)
 
     def grab(t):
+        """Save (or reuse) one small proxy frame at time t."""
         t = round(max(0.0, float(t)), 1)
         f = cache / f"{t:.1f}.jpg"
         if not f.exists():
@@ -263,6 +270,7 @@ def proxy_frames(name, times):
 # ---------------------------------------------------------------- render + export check
 
 def export_checks(o):
+    """Read output/*_export_check.txt into PASS/FAIL rows."""
     out = []
     for f in sorted(o.glob("*_export_check.txt")):
         rows = []
@@ -275,6 +283,7 @@ def export_checks(o):
 
 
 def render_view(name):
+    """Data for the Render tab: readiness, approvals, voice engine, re-encode warnings, checks, outputs."""
     d = projects.long_dir(name)
     w, o = d / "work", d / "output"
     cl = jload(w / "cutlist.json", {}) or {}
@@ -299,6 +308,7 @@ def render_view(name):
 
 
 def record_guide(name):
+    """Run ./vp record-guide and return myvoice/GUIDE.md."""
     r = subprocess.run([str(ROOT / "vp"), "record-guide", str(projects.long_dir(name).relative_to(ROOT))], cwd=ROOT,
                        capture_output=True, text=True, timeout=120)
     g = _w(name) / "myvoice" / "GUIDE.md"
@@ -320,6 +330,7 @@ def to_source(name, t):
 
 
 def thumbs_view(name):
+    """Data for the Thumbnails tab: rendered thumbnails, grabbed stills, candidates."""
     d = projects.long_dir(name)
     o, w = d / "output", d / "work"
     rel = lambda f: str(f.relative_to(d))  # noqa: E731
@@ -359,6 +370,7 @@ TITLE_RE = re.compile(r"^GTA 6 Part (\d+) \| .+ \| .+ \| Hindi")
 
 
 def metadata_view(name):
+    """Data for the Upload tab: metadata.md, title checks, checklists, uploaded flag."""
     d = projects.long_dir(name)
     o, w = d / "output", d / "work"
     md = (o / "metadata.md").read_text() if (o / "metadata.md").exists() else None
@@ -398,6 +410,7 @@ MANUAL_ITEMS = {"playlist", "end_screen", "related_video", "audio_track_added", 
 
 
 def save_checklist(name, items):
+    """Save the manual upload checklist (only known items)."""
     w = _w(name)
     clean = {k: bool(v) for k, v in items.items() if k in MANUAL_ITEMS}
     (w / "upload_checklist.json").write_text(json.dumps(clean, indent=2))
@@ -405,6 +418,7 @@ def save_checklist(name, items):
 
 
 def mark_uploaded(name, undo=False):
+    """Set (or undo) the 'uploaded' flag; needs a rendered Hindi video."""
     o = projects.long_dir(name) / "output"
     if undo:
         store.clear_flag(name, "uploaded")
@@ -426,6 +440,7 @@ def mark_uploaded(name, undo=False):
 # ---------------------------------------------------------------- cleanup
 
 def cleanup_dry(name):
+    """Run ./vp cleanup as a dry run and parse what would be kept and trashed."""
     d = projects.long_dir(name)
     r = subprocess.run([str(ROOT / "vp"), "cleanup", str(d.relative_to(ROOT))], cwd=ROOT, capture_output=True,
                        text=True, timeout=300)

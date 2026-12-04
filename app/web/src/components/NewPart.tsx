@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, gb } from "../api";
 import type { Recordings } from "../types";
 
+/** New part screen: pick a recording, game and the next number, then create (hard link + prep). */
 export default function NewPart({ onCreated }: { onCreated: (name: string) => void }) {
   const [r, setR] = useState<Recordings | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -11,6 +12,7 @@ export default function NewPart({ onCreated }: { onCreated: (name: string) => vo
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /** Load recordings and next numbers. */
   const load = () => api.recordings().then((x) => {
     setR(x);
     const g = x.games.includes("gta 6") ? "gta 6" : x.games[0];
@@ -18,6 +20,7 @@ export default function NewPart({ onCreated }: { onCreated: (name: string) => vo
   }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
 
+  /** Create the part. */
   const create = async () => {
     if (!pick) return;
     setBusy(true); setErr(null);

@@ -12,18 +12,22 @@ const MANUAL: Record<string, string> = {
   end_screen: "End screen → previous / next part", related_video: "This part's Shorts link to it (Related video)",
 };
 
+/** Upload tab: metadata with Copy buttons, title checks, checklists, 'I've uploaded it'. */
 export default function Upload({ name, jobsDone, onChanged }: { name: string; jobsDone: number; onChanged: () => void }) {
   const [m, setM] = useState<MetadataView | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** Load the metadata view. */
   const load = () => api.metadata(name).then(setM).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [name, jobsDone]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!m) return <div className="p-6 text-zinc-500">{err || "Loading…"}</div>;
 
+  /** Tick or untick a manual checklist item. */
   const toggle = (k: string) => {
     const items = { ...m.manual, [k]: !m.manual[k] };
     setM({ ...m, manual: items });
     api.checklist(name, items).catch((e) => setErr(e.message));
   };
+  /** Set or undo the uploaded flag. */
   const mark = async (undo: boolean) => {
     try { setM(await api.uploaded(name, undo)); onChanged(); } catch (e) { setErr((e as Error).message); }
   };
@@ -82,6 +86,7 @@ function Markdown({ text, titles }: { text: string; titles: MetadataView["titles
   );
 }
 
+/** Show plain markdown text (headings, lists). */
 function Prose({ text }: { text: string }) {
   return (
     <>
@@ -97,8 +102,10 @@ function Prose({ text }: { text: string }) {
   );
 }
 
+/** A code block with a Copy button and any title issues. */
 function CopyBlock({ text, issues }: { text: string; issues?: string[] }) {
   const [done, setDone] = useState(false);
+  /** Copy the text to the clipboard. */
   const copy = () => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1200); });
   return (
     <div>

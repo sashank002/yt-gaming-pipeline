@@ -25,12 +25,14 @@ def romanize(text):
 
 
 def srt_time(t):
+    """Seconds -> SRT subtitle time 'hh:mm:ss,mmm'."""
     h, rem = divmod(t, 3600)
     m, s = divmod(rem, 60)
     return f"{int(h):02d}:{int(m):02d}:{int(s):02d},{int((s % 1) * 1000):03d}"
 
 
 def transcribe_file(wav, language=None):
+    """Run Whisper on a wav and return its raw result (segments with word timings)."""
     import mlx_whisper
     w = cfg()["whisper"]
     kwargs = dict(path_or_hf_repo=w["model"], word_timestamps=True,
@@ -45,6 +47,7 @@ def transcribe_file(wav, language=None):
 
 
 def clean_segments(res):
+    """Drop silence, music and typical Whisper hallucinations; keep text + word timings."""
     out = []
     for s in res.get("segments", []):
         text = s["text"].strip()
@@ -60,6 +63,7 @@ def clean_segments(res):
 
 
 def transcribe(proj_dir, language=None):
+    """Transcribe work/audio16k.wav -> transcript.json, transcript.txt and an .srt."""
     p = Project(proj_dir)
     wav = p.path("audio16k.wav")
     if not wav.exists():

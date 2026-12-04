@@ -8,6 +8,7 @@ export default function FrameStrip({ name, line, dirty, onSeek }: {
 }) {
   const [frames, setFrames] = useState<{ t: number; file: string }[]>([]);
   const [loading, setLoading] = useState(false);
+  /** Where the line starts (exact built time if saved, else its 'at'). */
   const start = (line.placed_hi && !dirty ? line.placed_hi.start : line.at);
   const end = line.placed_hi && !dirty ? line.placed_hi.end : line.at + Math.max(2, (line.caption_hi || "").length / 14);
   const from = Math.max(0, start - 10);

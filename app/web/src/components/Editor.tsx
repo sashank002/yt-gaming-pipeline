@@ -8,6 +8,7 @@ import Takes from "./Takes";
 
 const GEMINI_INR_PER_MIN = 1.15;   // until Dec 2026 (2.3 after)
 
+/** Commentary tab: timeline, line list, line editor, voices and approvals for the script. */
 export default function Editor({ name, jobs, jobsDone, onChanged }: {
   name: string; jobs: Job[]; jobsDone: number; onChanged: () => void;
 }) {
@@ -38,6 +39,7 @@ export default function Editor({ name, jobs, jobsDone, onChanged }: {
     return () => clearTimeout(t);
   }, [lines, dirty, name]);
 
+  /** Warnings for line i (live checks while editing, else from the last build). */
   const warnings = (i: number): Warning[] => (dirty && live ? live[i] || [] : lines[i]?.warnings || []);
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
 
@@ -63,6 +65,7 @@ export default function Editor({ name, jobs, jobsDone, onChanged }: {
     };
   }, [narrationUrl, d]);
 
+  /** Move the video to t; optionally play, and stop at a time. */
   const seek = (t: number, play = false, stop: number | null = null) => {
     const v = video.current;
     if (!v) return;
@@ -70,6 +73,7 @@ export default function Editor({ name, jobs, jobsDone, onChanged }: {
     stopAt.current = stop;
     if (play) v.play().catch(() => {});
   };
+  /** Play line i at its moment in the video. */
   const playLine = (i: number) => {
     const l = lines[i];
     const start = l.placed_hi && !dirty ? l.placed_hi.start : l.at;
@@ -82,28 +86,34 @@ export default function Editor({ name, jobs, jobsDone, onChanged }: {
     setLines((ls) => ls.map((l, k) => (k === i ? { ...l, ...patch } : l)));
     setDirty(true);
   };
+  /** Add a new line at the current video time. */
   const addLine = () => {
     const at = Math.round(time * 10) / 10;
     const nl: Line = { at, until: null, event_end: null, mood: "calm", over_dialogue: false, tts_hi: "", caption_hi: "", text_en: "", orig_n: null };
     const next = [...lines, nl].sort((a, b) => a.at - b.at);
     setLines(next); setSel(next.indexOf(nl)); setDirty(true);
   };
+  /** Delete line i. */
   const removeLine = (i: number) => {
     if (!confirm(`Delete line ${i + 1}? (A recording for it is kept in myvoice/removed/)`)) return;
     setLines((ls) => ls.filter((_, k) => k !== i)); setSel(null); setDirty(true);
   };
+  /** Save all lines to the server. */
   const save = async () => {
     try {
       const x = await api.saveScript(name, lines);
       setD(x); setLines(x.lines.map((l) => ({ ...l, orig_n: l.n }))); setDirty(false); setLive(null); onChanged();
     } catch (e) { alert((e as Error).message); }
   };
+  /** Throw away unsaved edits after a confirm. */
   const revert = () => { if (confirm("Throw away unsaved edits?")) load(); };
 
+  /** Queue a voice/render job, with an optional confirm first. */
   const run = async (action: string, confirmText?: string) => {
     if (confirmText && !confirm(confirmText)) return;
     try { await api.submit(name, action); } catch (e) { alert((e as Error).message); }
   };
+  /** Approve (or undo) the script or cut list. */
   const approve = async (item: "script" | "cutlist", undo = false) => {
     try { setD(await api.approve(name, item, undo)); onChanged(); } catch (e) { alert((e as Error).message); }
   };
@@ -203,6 +213,7 @@ export default function Editor({ name, jobs, jobsDone, onChanged }: {
   );
 }
 
+/** Table of all lines with time, mood, text and warning badges. */
 function LineTable({ lines, sel, warnings, onSelect, onPlay }: {
   lines: Line[]; sel: number | null; warnings: (i: number) => Warning[]; onSelect: (i: number) => void; onPlay: (i: number) => void;
 }) {

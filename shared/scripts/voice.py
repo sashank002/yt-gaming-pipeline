@@ -36,6 +36,7 @@ LANG_CODES = {"en": "a", "en-us": "a", "en-gb": "b", "hi": "h"}
 
 
 def _pipe(lang):
+    """Load (once) the Kokoro pipeline for a language."""
     from kokoro import KPipeline
     code = LANG_CODES.get(lang, lang)
     if f"kokoro_{code}" not in _engines:
@@ -44,12 +45,14 @@ def _pipe(lang):
 
 
 def _blend(pipe, spec):
+    """Mix several Kokoro voices by weight into one new voice."""
     import torch
     total = sum(spec.values())
     return sum(pipe.load_single_voice(n) * (w / total) for n, w in spec.items()).to(torch.float32)  # weighted average of voice style embeddings = a new voice
 
 
 def kokoro_tts(text, voice=None, speed=None, lang=None):
+    """Speak text with Kokoro (stock voice or a blended profile) -> audio at 24 kHz."""
     v = cfg()["voice"]
     voice = voice or v["kokoro_voice"]
     prof = profile(voice) if isinstance(voice, str) else None
@@ -86,6 +89,7 @@ def voice_fx(y, prof):
 
 
 def parler_tts(text, description=None, **_):
+    """Speak text with Indic Parler-TTS (free Hindi voice); the description sets tone and style."""
     import torch
     from parler_tts import ParlerTTSForConditionalGeneration
     from transformers import AutoTokenizer
@@ -185,6 +189,7 @@ ENGINES = {"kokoro": kokoro_tts, "parler": parler_tts, "gemini": gemini_tts}
 
 
 def to_sr(y, sr):
+    """Resample audio to the pipeline's sample rate (SR) if needed."""
     if sr == SR:
         return y
     import librosa
@@ -192,12 +197,14 @@ def to_sr(y, sr):
 
 
 def trim(y, db=40):
+    """Cut silence from the start and end of a clip."""
     import librosa
     yt, _ = librosa.effects.trim(y, top_db=db)
     return yt
 
 
 def tempo(y, factor):
+    """Speed audio up or slow it down without changing pitch (ffmpeg atempo)."""
     if abs(factor - 1) < 0.01:
         return y
     with tempfile.TemporaryDirectory() as d:
@@ -261,6 +268,7 @@ def fix_pronunciation(text, lang):
 
 
 def synth(text, engine, voice, cache_dir, mood=None):
+    """Speak one line with the right engine/voice + mood, cached by text so unchanged lines aren't redone."""
     prof = profile(voice) if isinstance(voice, str) else None
     m = (cfg()["voice"].get("moods") or {}).get(mood) if mood else None
     if m and prof:   # the scene's mood changes how the line is spoken (tone via description, pace via speed)
@@ -301,6 +309,7 @@ def synth(text, engine, voice, cache_dir, mood=None):
 
 
 def srt_time(t):
+    """Seconds -> SRT subtitle time 'hh:mm:ss,mmm'."""
     h, rem = divmod(t, 3600)
     m, s = divmod(rem, 60)
     return f"{int(h):02d}:{int(m):02d}:{int(s):02d},{int((s % 1) * 1000):03d}"

@@ -19,6 +19,7 @@ W, H = 640, 360
 
 
 def scan(proj_dir, fps=2.0, min_score=0.45, gap=1.5, pad=0.6):
+    """Nudity scan: run NudeNet on the proxy at 2 fps, group hits into scenes -> work/nudity.json + review sheets."""
     from nudenet import NudeDetector
     p = Project(proj_dir)
     det = NudeDetector()
@@ -81,6 +82,7 @@ def scan(proj_dir, fps=2.0, min_score=0.45, gap=1.5, pad=0.6):
 
 
 def _box_px(box, w, h):
+    """Turn a 0..1 box [x, y, w, h] into even pixel values that fit inside the frame (no box = whole frame)."""
     if not box:
         return 0, 0, w, h
     x, y, bw, bh = box
@@ -133,4 +135,5 @@ def video_chain(base_vf, items, w, h):
 
 
 def audio_mutes(items):
+    """ffmpeg audio filter text that silences each censor marked mute=true."""
     return "".join(f",volume=enable='between(t,{c['t0']},{c['t1']})':volume=0" for c in items if c.get("mute"))

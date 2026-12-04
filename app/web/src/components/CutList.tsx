@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, fmt, media, parseTime } from "../api";
 import type { CutList as C, Job } from "../types";
 
+/** Cut list tab: proxy player, timeline, kept pieces, stretches, cut a range, cuts, approve and assemble. */
 export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: Job[]; jobsDone: number }) {
   const [c, setC] = useState<C | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
@@ -10,6 +11,7 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
   const video = useRef<HTMLVideoElement>(null);
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
 
+  /** Load the cut list and the thumbnails for keeps, chapters and stretches. */
   const load = () => api.cutlist(name).then((x) => {
     setC(x); setErr(null);
     if (x.has_proxy) {
@@ -23,9 +25,13 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
   }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [name, jobsDone]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Thumbnail file for a time (if loaded). */
   const thumb = (t: number) => thumbs[(Math.round(t * 10) / 10).toFixed(1)];
+  /** Jump the player to a time and play. */
   const seek = (t: number) => { const v = video.current; if (v) { v.currentTime = t; v.play().catch(() => {}); } };
+  /** Run an action, show any error, reload; returns true on success. */
   const act = async (f: () => Promise<unknown>) => { try { setErr(null); await f(); await load(); return true; } catch (e) { setErr((e as Error).message); return false; } };
+  /** Current player time as 'm:ss.s'. */
   const now = () => fmt(video.current?.currentTime ?? 0);
   // a cut at or under min_cut is allowed, but only after the user confirms (the reason is saved in cutlist.json)
   const cut = (start: number, end: number, reason?: string) => {
@@ -34,6 +40,7 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
       + "The usual rule keeps it (it may be gameplay). Cut it anyway?")) return Promise.resolve(false);
     return act(() => api.cutStretch(name, start, end, true, short, reason));
   };
+  /** Cut the range typed in the form. */
   const cutRange = async () => {
     const a = parseTime(rng.start), b = parseTime(rng.end);
     if (a == null || b == null || b <= a) { setErr("enter a start and an end (m:ss), end after start"); return; }

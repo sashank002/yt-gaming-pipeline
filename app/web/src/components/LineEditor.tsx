@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { api, fmt, media, parseTime } from "../api";
 import { MOODS, type Line, type Warning } from "../types";
 
+/** Edit one line: times, mood, Hinglish caption, Devanagari TTS, flags, own voice. */
 export default function LineEditor({ name, index, line, total, time, warnings, dirty, onChange, onPlay, onDelete, onPrev, onNext, onRecorded }: {
   name: string; index: number; line: Line; total: number; time: number; warnings: Warning[]; dirty: boolean;
   onChange: (p: Partial<Line>) => void; onPlay: () => void; onDelete: () => void; onPrev: () => void; onNext: () => void;
@@ -63,6 +64,7 @@ export default function LineEditor({ name, index, line, total, time, warnings, d
   );
 }
 
+/** Time input with a 'use current time' button. */
 function TimeField({ label, value, onChange, now, hint }: {
   label: string; value: number | null; onChange: (v: number | null) => void; now: number; hint?: string;
 }) {
@@ -80,6 +82,7 @@ function TimeField({ label, value, onChange, now, hint }: {
   );
 }
 
+/** Labelled multi-line text box. */
 function Area({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="block">
@@ -96,6 +99,7 @@ function MyVoice({ name, index, line, dirty, onRecorded }: { name: string; index
   const [busy, setBusy] = useState(false);
   const chunks = useRef<Blob[]>([]);
   const n = line.n;   // saved line number; recording needs a saved line
+  /** Start recording from the microphone. */
   const start = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
     const mr = new MediaRecorder(stream);

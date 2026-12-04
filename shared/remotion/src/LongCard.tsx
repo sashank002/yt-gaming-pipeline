@@ -9,6 +9,7 @@ export type LongCardProps = {
   style: CaptionStyle;
 };
 
+/** Fade/slide in at the start and out at the end; returns the animation value. */
 const useInOut = () => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -17,6 +18,7 @@ const useInOut = () => {
   return Math.max(0, inP - outP);
 };
 
+/** Long-form card: chapter, title or subscribe. */
 export const LongCard: React.FC<LongCardProps> = ({ kind, text, sub, style }) => {
   const { width, height } = useVideoConfig();
   const s = width / 1920;

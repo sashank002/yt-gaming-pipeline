@@ -9,6 +9,7 @@ export default function Takes({ name, time, takes, aiLines, onChanged, onSeek }:
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const startAt = useRef(0);
   const chunks = useRef<Blob[]>([]);
+  /** Start recording a take at the current time. */
   const start = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
     const mr = new MediaRecorder(stream);

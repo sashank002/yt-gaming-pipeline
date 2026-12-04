@@ -2,13 +2,16 @@ import { useEffect, useState } from "react";
 import { api, gb } from "../api";
 import type { Job, RenderView } from "../types";
 
+/** Render tab: readiness checks, render buttons, export checks, record guide. */
 export default function Render({ name, jobs, jobsDone }: { name: string; jobs: Job[]; jobsDone: number }) {
   const [r, setR] = useState<RenderView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [guide, setGuide] = useState<string | null>(null);
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
+  /** Load the render view. */
   const load = () => api.render(name).then((x) => { setR(x); setGuide(x.guide); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, [name, jobsDone]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /** Queue a render job. */
   const run = async (action: string) => { try { setErr(null); await api.submit(name, action); } catch (e) { setErr((e as Error).message); } };
 
   if (!r) return <div className="p-6 text-zinc-500">{err || "Loading…"}</div>;

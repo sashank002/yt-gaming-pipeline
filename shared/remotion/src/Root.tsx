@@ -8,6 +8,7 @@ import { defaultStyle } from "./style";
 
 type Sized = { width: number; height: number; fps: number; durationInFrames: number };
 
+/** Size the composition from its props (width, height, fps, length). */
 const sized: CalculateMetadataFunction<any> = ({ props }) => {
   const p = props as Sized;
   return { width: p.width, height: p.height, fps: p.fps, durationInFrames: p.durationInFrames };
@@ -17,6 +18,7 @@ const demoWords = "bhai ye mission sabse mushkil tha but humne kar diya let's go
   .split(" ")
   .map((text, i) => ({ text, start: 0.4 + i * 0.38, end: 0.4 + (i + 1) * 0.38 }));
 
+/** Registers every composition (template) Remotion can render. */
 export const RemotionRoot: React.FC = () => (
   <>
     <Composition

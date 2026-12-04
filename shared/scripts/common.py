@@ -15,6 +15,7 @@ _cfg = None
 
 
 def cfg():
+    """Load shared/config.yaml once and return it (cached)."""
     global _cfg
     if _cfg is None:
         _cfg = yaml.safe_load((SHARED / "config.yaml").read_text())
@@ -22,10 +23,12 @@ def cfg():
 
 
 def log(*a):
+    """Print a message to stderr (keeps stdout clean for real output)."""
     print(*a, file=sys.stderr, flush=True)
 
 
 def run(cmd, check=True):
+    """Run a command; on failure print its error and stop the program (unless check=False)."""
     cmd = [str(c) for c in cmd]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if check and r.returncode != 0:
@@ -35,10 +38,12 @@ def run(cmd, check=True):
 
 
 def ffmpeg(*args, check=True):
+    """Run the ffmpeg-full binary from config with the usual flags (-y, no prompts)."""
     return run([cfg()["ffmpeg"], "-hide_banner", "-nostdin", "-y", *args], check=check)
 
 
 def probe(path):
+    """Read a video's info with ffprobe: duration, size, fps, codec, HDR or not, audio streams."""
     r = run([cfg()["ffprobe"], "-v", "error", "-print_format", "json",
              "-show_streams", "-show_format", path])
     d = json.loads(r.stdout)
@@ -64,6 +69,7 @@ def probe(path):
 
 
 def even(x):
+    """Round to the nearest even number (video sizes must be even)."""
     return int(round(x / 2) * 2)
 
 
@@ -88,6 +94,7 @@ def sdr_only(src):
 
 
 def video_encode_args(kind):
+    """ffmpeg video encoder flags for 'long' or 'shorts' (encoder, quality, SDR colour tags)."""
     c = cfg()[kind]
     enc = c.get("encoder", "h264_videotoolbox")
     # limited (tv) range like the PS5 source: without -color_range tv, videotoolbox tags the stream full range (yuvj),
@@ -101,6 +108,7 @@ def video_encode_args(kind):
 
 
 def fmt_time(t):
+    """Seconds -> 'mm:ss.ss' (or 'h:mm:ss.ss' past an hour)."""
     t = max(0, t)
     h, rem = divmod(t, 3600)
     m, s = divmod(rem, 60)
@@ -122,6 +130,7 @@ class Project:
     """A long-form project (raw/) or a shorts job (source/)."""
 
     def __init__(self, path, kind=None):
+        """Find the project folder (long-form or shorts) and set raw/source, work/ and output/ paths."""
         p = Path(path)
         bases = [ROOT / "1-long-form" / "projects", ROOT / "2-shorts" / "jobs"]
         if kind == "shorts":  # numbered names like "gta 6/2" exist in both workflows
@@ -140,22 +149,28 @@ class Project:
             d.mkdir(parents=True, exist_ok=True)
 
     def path(self, name):
+        """Path of a file inside work/."""
         return self.work / name
 
     def has(self, name):
+        """True if the file exists in work/."""
         return (self.work / name).exists()
 
     def load(self, name):
+        """Read a JSON file from work/."""
         return json.loads((self.work / name).read_text())
 
     def save(self, name, data):
+        """Write data as JSON into work/."""
         (self.work / name).write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
     def sources(self):
+        """Video files in raw/ (or source/), sorted by name = join order."""
         return sorted(p for p in self.raw.iterdir()
                       if p.suffix.lower() in VIDEO_EXT and not p.name.startswith("."))
 
     def media(self):
+        """media.json from ingest (stops with a hint if ingest hasn't run)."""
         if not self.has("media.json"):
             raise SystemExit(f"run ingest first: ./vp ingest {self.dir.name}")
         return self.load("media.json")

@@ -5,6 +5,7 @@ import { STAGE_COLOR } from "./ProjectList";
 
 const STAGES = ["new", "prepped", "cut list", "script draft", "approved", "voiced", "rendered", "uploaded", "cleaned"];
 
+/** Dashboard: what's waiting for you, all parts, Shorts jobs, disk and Gemini usage. */
 export default function Dashboard({ jobs, jobsDone, onOpen, onNew }: {
   jobs: Job[]; jobsDone: number; onOpen: (name: string, tab?: string) => void; onNew: () => void;
 }) {
@@ -15,6 +16,7 @@ export default function Dashboard({ jobs, jobsDone, onOpen, onNew }: {
   if (!d) return <div className="p-6 text-zinc-500">Loading…</div>;
   const running = jobs.filter((j) => j.status === "running" || j.status === "queued");
   const used = d.disk.total - d.disk.free;
+  /** Which tab to open for a part's stage. */
   const tabFor = (stage: string) => ({ prepped: "cut", "cut list": "cut", "script draft": "script", approved: "render",
     voiced: "render", rendered: "upload", uploaded: "cleanup" } as Record<string, string>)[stage] || "script";
 
@@ -94,6 +96,7 @@ export default function Dashboard({ jobs, jobsDone, onOpen, onNew }: {
   );
 }
 
+/** One small number tile (label, value, optional note). */
 function Stat({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
   return (
     <div className="rounded-lg bg-zinc-900 p-3">

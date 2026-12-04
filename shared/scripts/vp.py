@@ -10,6 +10,7 @@ from common import Project, cfg, fmt_time, log, parse_time, probe  # noqa: E402
 
 
 def cmd_prep(a):
+    """./vp prep: ingest + transcribe + analyze + overview sheets."""
     from analyze import analyze
     from ingest import ingest
     from sheets import sheets
@@ -23,6 +24,7 @@ def cmd_prep(a):
 
 
 def cmd_voiceover(a):
+    """./vp voiceover: build narration from the script (free draft voice unless --final, own recordings used where present)."""
     import json as _json
     from render import dialogue_intervals, vo_paths
     from voice import build_narration
@@ -67,6 +69,7 @@ def cmd_voiceover(a):
 
 
 def cmd_gaps(a):
+    """./vp gaps: print dialogue-free windows where narration can go."""
     from render import gaps
     p = Project(a.project)
     tl = "source" if a.source else "assembled"
@@ -77,6 +80,7 @@ def cmd_gaps(a):
 
 
 def cmd_cards(a):
+    """./vp cards: render cards.json as Remotion overlays -> overlays.json."""
     from overlay import long_card
     p = Project(a.project)
     info = probe(__import__("render").assembled(p))
@@ -93,6 +97,7 @@ def cmd_cards(a):
 
 
 def cmd_map(a):
+    """./vp map: convert a source time to the assembled time."""
     from render import map_time
     p = Project(a.project)
     t = map_time(p.load("cutmap.json"), parse_time(a.time))
@@ -100,6 +105,7 @@ def cmd_map(a):
 
 
 def cmd_status(a):
+    """./vp status: show which pipeline files exist for a project."""
     p = Project(a.project)
     print(f"{p.kind} project: {p.dir}")
     print("sources:", [s.name for s in p.sources()])
@@ -111,10 +117,12 @@ def cmd_status(a):
 
 
 def main():
+    """Define every ./vp command and run the one asked for."""
     ap = argparse.ArgumentParser(prog="vp")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, help_, *args):
+        """Register one sub-command with its arguments and handler."""
         s = sub.add_parser(name, help=help_)
         for spec in args:
             s.add_argument(*spec[0], **spec[1])

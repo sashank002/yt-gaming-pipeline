@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { CleanupView, Job } from "../types";
 
+/** Cleanup tab: dry-run list; Move to Trash only after upload and typing the part name. */
 export default function Cleanup({ name, jobs, jobsDone }: { name: string; jobs: Job[]; jobsDone: number }) {
   const [c, setC] = useState<CleanupView | null>(null);
   const [typed, setTyped] = useState("");
@@ -9,6 +10,7 @@ export default function Cleanup({ name, jobs, jobsDone }: { name: string; jobs: 
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
   useEffect(() => { setC(null); api.cleanup(name).then(setC).catch((e) => setErr(e.message)); }, [name, jobsDone]);
 
+  /** Start the cleanup job with the typed confirmation. */
   const go = async () => {
     try { setErr(null); await api.submit(name, "cleanup", { confirm: typed }); setTyped(""); }
     catch (e) { setErr((e as Error).message); }

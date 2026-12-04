@@ -15,6 +15,7 @@ def download(url, job_dir):
 
 
 def ingest(proj_dir, force=False):
+    """Step 1 of prep: probe every raw file, save media.json (with join offsets), make the 720p SDR proxy and a 16 kHz wav."""
     p = Project(proj_dir)
     srcs = p.sources()
     if not srcs:

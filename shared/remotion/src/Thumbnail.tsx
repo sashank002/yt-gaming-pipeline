@@ -15,6 +15,7 @@ export type ThumbnailProps = {
   side?: "left" | "right"; // where the text block sits
 };
 
+/** Thumbnail template: game badge, big PART number, title and tag on a background image. */
 export const Thumbnail: React.FC<ThumbnailProps> = ({
   bg, focusX = 0.6, mission, label = "MISSION", title, tag = "HINDI STORY", game = "GTA 6",
   accent = "#FF4FA3", accent2 = "#FFB347", side = "left",
@@ -23,6 +24,7 @@ export const Thumbnail: React.FC<ThumbnailProps> = ({
   const shade = left
     ? "linear-gradient(90deg, rgba(8,4,20,0.92) 0%, rgba(8,4,20,0.75) 32%, rgba(8,4,20,0.0) 62%)"
     : "linear-gradient(270deg, rgba(8,4,20,0.92) 0%, rgba(8,4,20,0.75) 32%, rgba(8,4,20,0.0) 62%)";
+  /** Dark outline style for big text. */
   const stroke = (w: number) => ({ WebkitTextStroke: `${w}px #0b0614`, paintOrder: "stroke fill" as const });
   return (
     <AbsoluteFill style={{ background: "#0b0614", fontFamily }}>

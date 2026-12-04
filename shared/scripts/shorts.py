@@ -51,6 +51,7 @@ def follow_path(p, start, end, src, crop_w):
 
 
 def reframe_filter(src, layout, offset, crop_path, fps, tmpdir):
+    """ffmpeg filter that turns the 16:9 frame into 9:16 for the chosen layout (center, blur or follow)."""
     c = cfg()["shorts"]
     W, H = c["width"], c["height"]
     sw, sh = src["width"], src["height"]
@@ -69,6 +70,7 @@ def reframe_filter(src, layout, offset, crop_path, fps, tmpdir):
 
 
 def transcript_words(p, start, end):
+    """Words spoken between start and end (Roman script), with times relative to the clip start, for captions."""
     from transcribe import romanize
     if not p.has("transcript.json"):
         return []
@@ -124,6 +126,7 @@ def segment_dialogue(p, segs):
 
 
 def slugify(s):
+    """Make a short safe file name part from a title, e.g. 'Big Heist!' -> 'big-heist'."""
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:40] or "clip"
 
 
@@ -148,6 +151,7 @@ def audio_plan(clip, voice_mode=None, voice_profile=None):
 
 
 def make(proj_dir, ids=None, music=None, voice_mode=None, voice_profile=None):
+    """Render the Shorts in clips.json: cut, reframe to 9:16, voice/captions/overlay, mix -> output/short_XX_*.mp4."""
     p = Project(proj_dir, kind="shorts")
     media = p.media()
     if not p.has("clips.json"):

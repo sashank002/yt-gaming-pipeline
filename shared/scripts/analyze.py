@@ -12,6 +12,7 @@ MW, MH = 160, 90
 
 
 def motion_per_second(proxy, duration):
+    """Motion score per second: average pixel change between small grey frames of the proxy."""
     cmd = [cfg()["ffmpeg"], "-hide_banner", "-nostdin", "-i", str(proxy), "-an",
            "-vf", f"fps={MOTION_FPS},scale={MW}:{MH},format=gray", "-f", "rawvideo", "-"]
     raw = subprocess.run(cmd, capture_output=True).stdout
@@ -27,6 +28,7 @@ def motion_per_second(proxy, duration):
 
 
 def loudness_per_second(wav, duration):
+    """Loudness per second from the 16 kHz wav: average and peak level in dB."""
     import soundfile as sf
     y, sr = sf.read(str(wav), dtype="float32")
     hop = sr // 4
@@ -45,6 +47,7 @@ def loudness_per_second(wav, duration):
 
 
 def rolling_median(x, win):
+    """Smooth a series with a sliding median (removes short spikes)."""
     from scipy.ndimage import median_filter
     return median_filter(x, size=win, mode="nearest")
 
@@ -65,6 +68,7 @@ def detect_events(proxy):
 
 
 def runs(mask, min_len):
+    """Find stretches where mask is True for at least min_len seconds -> [(start, end)]."""
     out, start = [], None
     for i, m in enumerate(list(mask) + [False]):
         if m and start is None:
@@ -77,11 +81,13 @@ def runs(mask, min_len):
 
 
 def zscore(x):
+    """Scale a series to 'how unusual' each value is (0 = average); all zeros if the series is flat."""
     s = x.std()
     return (x - x.mean()) / s if s > 1e-6 else x * 0
 
 
 def analyze(proj_dir, top=12):
+    """Main analysis step: motion + loudness + scene cuts -> dead stretches, spikes, highlight candidates; saves analysis.json and timeline.md."""
     p = Project(proj_dir)
     media = p.media()
     dur = media["duration"]
@@ -149,12 +155,14 @@ def analyze(proj_dir, top=12):
 
 
 def bar(v, lo, hi, width=8):
+    """Draw a value as a small text bar (e.g. ███·····) for timeline.md."""
     f = 0 if hi <= lo else (v - lo) / (hi - lo)
     k = int(round(max(0, min(1, f)) * width))
     return "█" * k + "·" * (width - k)
 
 
 def write_timeline(p, d, speech, win=10):
+    """Write work/timeline.md: highlight candidates, dead stretches, and a per-window motion/loudness table."""
     motion, loud = np.array(d["motion"]), np.array(d["loud_db"])
     n = len(motion)
     mlo, mhi = np.percentile(motion, 5), np.percentile(motion, 95)

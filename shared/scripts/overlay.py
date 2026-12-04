@@ -7,6 +7,7 @@ from common import REMOTION, cfg, log
 
 
 def render(composition, props, out):
+    """Render a Remotion composition with props to a transparent ProRes 4444 .mov."""
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(props, f, ensure_ascii=False)
         props_file = f.name
@@ -22,10 +23,12 @@ def render(composition, props, out):
 
 
 def caption_style():
+    """Caption style settings from config (font, size, colours)."""
     return dict(cfg()["captions"])
 
 
 def short_overlay(out, duration, fps, words, hook=None, hook_seconds=2.5, progress=True, title=None):
+    """Render the Shorts overlay (word captions, hook text, progress bar) as a transparent video."""
     c = cfg()["shorts"]
     props = {"width": c["width"], "height": c["height"], "fps": fps,
              "durationInFrames": max(1, int(round(duration * fps))),

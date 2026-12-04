@@ -8,11 +8,13 @@ TW, TH, COLS, ROWS = 320, 180, 4, 4
 
 
 def grab(proxy, t, out):
+    """Save one small frame from the proxy at time t."""
     ffmpeg("-ss", f"{t:.2f}", "-i", proxy, "-frames:v", "1", "-vf", f"scale={TW}:{TH}", "-q:v", "4", out,
            check=False)
 
 
 def sheets(proj_dir, every=None, start=0.0, end=None, at=None, name="sheet", source="proxy.mp4"):
+    """Make contact sheets (grids of frames with timestamps) for a time range or a list of times -> work/sheets/."""
     p = Project(proj_dir)
     proxy = p.path(source)
     from common import probe

@@ -41,10 +41,12 @@ _version = [0]       # bumped on every change, the SSE stream sends when it chan
 
 
 def _bump():
+    """Count a change so the live job stream knows to send an update."""
     _version[0] += 1
 
 
 def guard(name, action):
+    """Safety locks: refuse a job (PermissionError) if its approvals or conditions aren't met."""
     w = projects.long_dir(name) / "work"
     script = store.approval(name, "script", w / "voiceover_hi.json")
     cut = store.approval(name, "cutlist", w / "cutlist.json")
@@ -92,6 +94,7 @@ def check_params(name, action, params):
 
 
 def submit(name, action, params=None):
+    """Queue a job for a part after the guard and parameter checks; one job per part at a time. Returns the job id."""
     if action not in ACTIONS:
         raise ValueError("unknown action")
     projects.long_dir(name)
@@ -111,6 +114,7 @@ def submit(name, action, params=None):
 
 
 def cancel(jid):
+    """Cancel a queued job, or stop a running one."""
     j = JOBS.get(jid)
     if not j:
         raise ValueError("unknown job")
@@ -127,6 +131,7 @@ PROG_RE = re.compile(r"PROGRESS line (\d+)/(\d+)")
 
 
 def _run(jid):
+    """Run one job: re-check the guard, start ./vp, stream its log and progress, save the result, then any follow-up job."""
     j = JOBS[jid]
     if j["status"] == "cancelled":
         return
@@ -182,6 +187,7 @@ def _run(jid):
 
 
 def _worker():
+    """Background thread: run queued jobs one by one, forever."""
     while True:
         jid = _q.get()
         try:
@@ -193,9 +199,11 @@ def _worker():
 
 
 def start():
+    """Start the background worker (called when the server starts)."""
     threading.Thread(target=_worker, daemon=True).start()
 
 
 def snapshot():
+    """Recent jobs for the browser, with only the last part of each log."""
     live = sorted(JOBS.values(), key=lambda j: j["started_at"], reverse=True)
     return [{k: v for k, v in j.items() if k not in ("log", "params")} | {"log_tail": j["log"][-1500:]} for j in live[:20]]

@@ -13,6 +13,7 @@ export type EditText = {
 
 export type EditOverlayProps = { texts: EditText[]; accent?: string };
 
+/** One animated text card (label, big text...). */
 const Card: React.FC<{ t: EditText; accent: string }> = ({ t, accent }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -54,6 +55,7 @@ const Card: React.FC<{ t: EditText; accent: string }> = ({ t, accent }) => {
   );
 };
 
+/** Overlay with timed text cards. */
 export const EditOverlay: React.FC<EditOverlayProps> = ({ texts, accent = "#FF4FA3" }) => (
   <AbsoluteFill>
     {texts.map((t, i) => <Card key={i} t={t} accent={accent} />)}

@@ -18,18 +18,21 @@ MW, MH, FPS = 960, 540, 10
 
 
 def _overlap(a, b):
+    """Overlap area of two boxes (x0, y0, x1, y1)."""
     x0, y0 = max(a[0], b[0]), max(a[1], b[1])
     x1, y1 = min(a[2], b[2]), min(a[3], b[3])
     return max(0, x1 - x0) * max(0, y1 - y0)
 
 
 def _hist(img):
+    """Colour fingerprint of a person crop (hue/saturation/value histogram), used to tell people apart."""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     h = cv2.calcHist([hsv], [0, 1, 2], None, [18, 8, 6], [0, 180, 0, 256, 0, 256])  # hue/saturation/value histogram = the person's look (clothes, skin)
     return cv2.normalize(h, h, 1, 0, cv2.NORM_L1).flatten()
 
 
 def _frame(p, t, W=1280, H=720):
+    """One proxy frame at time t as an image array."""
     raw = subprocess.run([cfg()["ffmpeg"], "-hide_banner", "-nostdin", "-ss", f"{t:.2f}", "-i", str(p.path("proxy.mp4")),
                           "-frames:v", "1", "-vf", f"scale={W}:{H}", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"],
                          capture_output=True).stdout
@@ -105,6 +108,7 @@ def detect(p, start, end, spec):
 
 
 def build_mask(p, censor, hold=1.2, spread=0.15, pad=0.15):
+    """Make (or reuse) the feathered mask video that blurs the tracked person for one censor -> work/masks/."""
     s, e = parse_time(censor["start"]), parse_time(censor["end"])
     out = p.path(f"masks/{s:.1f}_{e:.1f}.mp4")
     if out.exists():

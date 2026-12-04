@@ -13,6 +13,7 @@ export type ShortOverlayProps = {
 
 type Page = { words: Word[]; start: number; end: number };
 
+/** Split words into caption pages of a few words each. */
 function paginate(words: Word[], per: number): Page[] {
   const pages: Page[] = [];
   let cur: Word[] = [];
@@ -30,6 +31,7 @@ function paginate(words: Word[], per: number): Page[] {
   return pages;
 }
 
+/** Word-by-word captions; the spoken word is highlighted. */
 const Captions: React.FC<{ words: Word[]; style: CaptionStyle }> = ({ words, style }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -84,6 +86,7 @@ const Captions: React.FC<{ words: Word[]; style: CaptionStyle }> = ({ words, sty
   );
 };
 
+/** Hook text shown for the first seconds. */
 const Hook: React.FC<{ text: string; seconds: number; style: CaptionStyle }> = ({ text, seconds, style }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -126,6 +129,7 @@ const Hook: React.FC<{ text: string; seconds: number; style: CaptionStyle }> = (
   );
 };
 
+/** Thin progress bar along the bottom. */
 const Progress: React.FC<{ color: string }> = ({ color }) => {
   const frame = useCurrentFrame();
   const { durationInFrames, width } = useVideoConfig();
@@ -134,6 +138,7 @@ const Progress: React.FC<{ color: string }> = ({ color }) => {
   );
 };
 
+/** The Shorts overlay: captions + hook + progress bar. */
 export const ShortOverlay: React.FC<ShortOverlayProps> = ({ words, hook, hookSeconds = 2.5, progress = true, style }) => (
   <AbsoluteFill>
     {progress && <Progress color={style.highlight} />}

@@ -31,6 +31,8 @@ needs its own folder, because everything in one `raw/` gets joined into a single
 Everything runs through `./vp <command> <project>` (`./vp -h`). Defaults live in `shared/config.yaml`.
 **Developer guide:** `docs/guide/` (overview, every pipeline function, the Studio app, data formats, debugging). Update it when
 the code changes (function line numbers, new files, new rules).
+**Every function/method has a short one-line doc** (Python docstring, `/** … */` in TS/TSX): what it does, in plain
+words. Add one to every new function.
 
 ## Rules
 - Never modify or delete anything in `raw/` or `source/`.

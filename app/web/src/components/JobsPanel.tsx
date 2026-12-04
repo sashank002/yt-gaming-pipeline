@@ -4,6 +4,7 @@ import type { Job } from "../types";
 
 const COLOR = { queued: "text-zinc-400", running: "text-sky-400", done: "text-emerald-400", failed: "text-red-400", cancelled: "text-zinc-500" };
 
+/** Live jobs: status, progress bar, log tail, cancel. */
 export default function JobsPanel({ jobs }: { jobs: Job[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const active = jobs.filter((j) => j.status === "running" || j.status === "queued");
