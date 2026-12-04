@@ -143,7 +143,8 @@ def cutlist(name: str):
 
 @app.post("/api/cutlist/stretch")
 def cut_stretch(body: dict = Body(...)):
-    return part.cut_stretch(body["name"], body["start"], body["end"], bool(body.get("cut", True)))
+    return part.cut_stretch(body["name"], body["start"], body["end"], bool(body.get("cut", True)),
+                            bool(body.get("override")), body.get("reason"))
 
 
 @app.post("/api/proxy_frames")

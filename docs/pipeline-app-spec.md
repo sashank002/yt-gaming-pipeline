@@ -64,7 +64,7 @@ FastAPI server  (python, .venv, 127.0.0.1:8766 by default)
 
 ### 4.3 Cut list
 - Proxy player with the chapter list beside it; click a chapter to jump.
-- Timeline shows keep segments, chapter markers, and **menu/map/phone stretches** detected in prep. Stretches over 30 s are highlighted with a keep/cut toggle; under 30 s they are locked to "keep".
+- Timeline shows keep segments, chapter markers, and **menu/map/phone stretches** detected in prep. Stretches over `studio.min_cut` (30 s) are highlighted with a keep/cut toggle; shorter ones are kept by default but can be cut with "Cut anyway" after a confirm. Any range can also be cut by hand ("Cut a range").
 - Censor boxes (when used) are drawn on the frame; the app warns that a censor **forces a re-encode**.
 - "Approve cut list" button.
 
@@ -176,7 +176,7 @@ Server-side guards (not just greyed-out buttons):
 
 | Rule | Where |
 |---|---|
-| Never cut gameplay; only menus/black over 30 s | cut list screen |
+| Never cut gameplay; only menus/black over 30 s (Claude's rule; the user can override in the Studio with a confirm) | cut list screen |
 | Keep all game audio | no mute controls on long-form |
 | Nudity scan only when the user asks | new part checkbox |
 | Long-form stream-copied; no cards/overlays; censors warn about re-encode | render screen + server |

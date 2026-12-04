@@ -39,8 +39,8 @@ export const api = {
   newPart: (game: string, number: number, path: string, nudity: boolean) =>
     req<{ name: string; job: string }>("/api/new_part", json("POST", { game, number, path, nudity })),
   cutlist: (name: string) => req<CutList>(`/api/cutlist?${q(name)}`),
-  cutStretch: (name: string, start: number, end: number, cut: boolean) =>
-    req<CutList>("/api/cutlist/stretch", json("POST", { name, start, end, cut })),
+  cutStretch: (name: string, start: number, end: number, cut: boolean, override = false, reason?: string) =>
+    req<CutList>("/api/cutlist/stretch", json("POST", { name, start, end, cut, override, reason })),
   proxyFrames: (name: string, times: number[]) =>
     req<{ t: number; file: string }[]>("/api/proxy_frames", json("POST", { name, times })),
   render: (name: string) => req<RenderView>(`/api/render?${q(name)}`),

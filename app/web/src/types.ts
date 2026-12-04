@@ -73,6 +73,7 @@ export interface CutList {
   exists: boolean;
   keep: { start: number; end: number; label: string; chapter: string | null }[];
   cuts: { start: number; end: number; reason: string }[];
+  min_cut: number;
   chapters: { at: number; title: string }[];
   censor: { start: string | number; end: string | number; mode: string; track?: unknown; box?: number[] }[];
   stretches: { start: number; end: number; length: number; cuttable: boolean; cut: boolean }[];

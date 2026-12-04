@@ -26,7 +26,7 @@ app/
 │   │       ├── ProjectList.tsx  left sidebar: parts + stage chips + "Waiting on you"
 │   │       ├── Dashboard.tsx    stage cards, waiting list, disk, Gemini calls, Shorts jobs
 │   │       ├── NewPart.tsx      pick a recording, series number, hard-link + prep (nudity optional)
-│   │       ├── CutList.tsx      keeps as thumbnails, chapters, stretches > 30 s (cut/restore), approve, assemble
+│   │       ├── CutList.tsx      keeps as thumbnails, chapters, stretches (cut/restore, Cut anyway), cut a range, approve, assemble
 │   │       ├── Render.tsx       readiness steps, render buttons, export check table, outputs, record guide
 │   │       ├── Thumbnails.tsx   moment picker, 4K still grab, background pick, thumbnail render
 │   │       ├── Upload.tsx       metadata.md with a Copy button per block, title checks, checklist, "I've uploaded it"
@@ -161,28 +161,28 @@ long-form/shorts name ambiguity in `Project()` can't bite.
 
 ### `server/part.py` — phase 2 screens
 
-Reads pipeline files, makes one kind of small edit (cut-list stretches), and starts jobs. Nothing here deletes files.
+Reads pipeline files, makes one kind of small edit (cut-list ranges), and starts jobs. Nothing here deletes files.
 
 | Name | Line | What it does |
 |---|---|---|
-| `MIN_CUT` | 21 | 30 s: the user rule (only menu/map/phone/loading stretches *longer* than 30 s may be cut) |
-| `_du(path)` | 27 | `du -sk` size (hard links counted once per call), cached 2 min |
-| `recording_dirs()` | 42 | config `studio.recordings` (default `~/temp gta 6`) + every game folder in `1-long-form/projects/` |
-| `_raw_inodes()` | 49 | inode → part for every file in any `raw/`, to show which recordings are already used |
-| `next_number(game)` | 62 | highest numbered folder + 1 (the next number in the **series**) |
-| `dashboard()` | 75 | parts with stage/size/uploaded, Shorts jobs, free disk, Trash size (`None` when macOS denies access), Gemini calls today, waiting list |
-| `recordings()` | 97 | video files in the recording dirs with size, date and `linked_to` |
-| `new_part(game, number, path, nudity)` | 111 | refuses non-numeric folder names, files outside the recording dirs, already-linked files, existing folders and any number other than `next_number`; **hard-links** (`os.link`) into `raw/` (never copies: if the link fails, the empty folder is removed and the error shown); queues `prep`, chained to `nudity` only when asked |
-| `cutlist_view(name)` | 153 | keeps, `cuts`, chapters, censors, and static/black stretches = `analysis.json` black + freeze + dead merged (`_merge`, 143), each with `cuttable` (> 30 s) and `cut` |
-| `cut_stretch(name, start, end, cut)` | 176 | cut: refuses ≤ 30 s, splits the keep ranges around the stretch (chapter stays on the first piece) and records it in `cutlist.json` `cuts`; restore: adds the range back and joins touching pieces. The file changes, so the cut-list approval becomes invalid (hash). |
-| `proxy_frames(name, times)` | 222 | cached 320 px frames from the proxy (source timeline), max 60 |
-| `export_checks(o)` / `render_view(name)` | 246 / 258 | parses `*_export_check.txt` (`PASS/FAIL  name  value`); readiness (approvals, assembled, `engine_hi`), re-encode warnings (censors, overlays), outputs, GUIDE.md |
-| `record_guide(name)` | 282 | runs `./vp record-guide` |
-| `to_source(name, t)` | 293 | assembled → source time (inverse cut map) |
-| `thumbs_view(name)` / `grab_still(name, t)` | 303 / 314 | thumbnails, stills (`work/thumbsrc/`), candidates; a full-res still from the raw file at the mapped time, tone-mapped with `common.sdr_only`, plus a warning if the transcript has dialogue there (subtitles) |
-| `metadata_view(name)` | 342 | `metadata.md`, title checks (`TITLE_RE`, ≤ 100 chars, `GTA 6 Part <folder n> \|`, no hashtags, "Mission" note), file checklist, saved manual checklist, `uploaded` flag |
-| `save_checklist` / `mark_uploaded` | 381 / 388 | manual items (`MANUAL_ITEMS`) → `work/upload_checklist.json`; uploaded needs a `*_final_hi.mp4`, sets the store flag and mirrors to `work/approvals.json` |
-| `cleanup_dry(name)` | 409 | runs `./vp cleanup` **without** `--confirm` and parses KEEP / items / "Frees about". The real cleanup is the `cleanup` job (guarded). |
+| `_du(path)` | 26 | `du -sk` size (hard links counted once per call), cached 2 min |
+| `recording_dirs()` | 41 | config `studio.recordings` (default `~/temp gta 6`) + every game folder in `1-long-form/projects/` |
+| `_raw_inodes()` | 48 | inode → part for every file in any `raw/`, to show which recordings are already used |
+| `next_number(game)` | 61 | highest numbered folder + 1 (the next number in the **series**) |
+| `dashboard()` | 74 | parts with stage/size/uploaded, Shorts jobs, free disk, Trash size (`None` when macOS denies access), Gemini calls today, waiting list |
+| `recordings()` | 96 | video files in the recording dirs with size, date and `linked_to` |
+| `new_part(game, number, path, nudity)` | 110 | refuses non-numeric folder names, files outside the recording dirs, already-linked files, existing folders and any number other than `next_number`; **hard-links** (`os.link`) into `raw/` (never copies: if the link fails, the empty folder is removed and the error shown); queues `prep`, chained to `nudity` only when asked |
+| `min_cut()` | 152 | config `studio.min_cut` (default 30 s): an **editing preference**, not a lock. Cuts up to this length need the user's override |
+| `cutlist_view(name)` | 157 | keeps, `cuts`, `min_cut`, chapters, censors, and static/black stretches = `analysis.json` black + freeze + dead merged (`_merge`, 142), each with `cuttable` (> min_cut) and `cut` |
+| `cut_stretch(name, start, end, cut, override, reason)` | 180 | cut **any** source range (stretch or user range): refuses ranges under 0.5 s, outside the recording, or already fully cut; a range ≤ `min_cut` needs `override=True` (the UI confirms first) and its saved reason says `user override: …`; splits the keep ranges around it (chapter stays on the first piece) and records it in `cutlist.json` `cuts`; restore: adds the range back and joins touching pieces. The file changes, so the cut-list approval becomes invalid (hash). |
+| `proxy_frames(name, times)` | 241 | cached 320 px frames from the proxy (source timeline), max 60 |
+| `export_checks(o)` / `render_view(name)` | 265 / 277 | parses `*_export_check.txt` (`PASS/FAIL  name  value`); readiness (approvals, assembled, `engine_hi`), re-encode warnings (censors, overlays), outputs, GUIDE.md |
+| `record_guide(name)` | 301 | runs `./vp record-guide` |
+| `to_source(name, t)` | 312 | assembled → source time (inverse cut map) |
+| `thumbs_view(name)` / `grab_still(name, t)` | 322 / 333 | thumbnails, stills (`work/thumbsrc/`), candidates; a full-res still from the raw file at the mapped time, tone-mapped with `common.sdr_only`, plus a warning if the transcript has dialogue there (subtitles) |
+| `metadata_view(name)` | 361 | `metadata.md`, title checks (`TITLE_RE`, ≤ 100 chars, `GTA 6 Part <folder n> \|`, no hashtags, "Mission" note), file checklist, saved manual checklist, `uploaded` flag |
+| `save_checklist` / `mark_uploaded` | 400 / 407 | manual items (`MANUAL_ITEMS`) → `work/upload_checklist.json`; uploaded needs a `*_final_hi.mp4`, sets the store flag and mirrors to `work/approvals.json` |
+| `cleanup_dry(name)` | 428 | runs `./vp cleanup` **without** `--confirm` and parses KEEP / items / "Frees about". The real cleanup is the `cleanup` job (guarded). |
 
 ### `server/main.py` — HTTP API
 
@@ -255,7 +255,7 @@ Mirror of the API JSON: `Line` (`n` saved index, `orig_n` for saving, `at/until/
 ### Phase 2 screens
 - `Dashboard.tsx`: stat tiles (free disk, Gemini calls, running jobs), "Waiting on you" (opens the right tab per stage), part cards with a 9-step stage bar, Shorts jobs table.
 - `NewPart.tsx`: radio list of unused recordings, game + number (must equal the suggested series number), nudity checkbox → `api.newPart`, then opens the Cut list tab.
-- `CutList.tsx`: proxy player (source timeline), a bar with keeps / stretches / cuts / chapters, keep and chapter cards with frames, the stretch table (Cut only on > 30 s), approve / undo, cut preview and Assemble (needs approval).
+- `CutList.tsx`: proxy player (source timeline), a bar with keeps / stretches / cuts / chapters, keep and chapter cards with frames, the stretch table (Cut on > min_cut, **Cut anyway** with a confirm on shorter ones), **Cut a range** (start/end typed or taken from the player, optional reason), the Cuts list with Restore, approve / undo, cut preview and Assemble (needs approval).
 - `Render.tsx`: four readiness tiles, buttons for `finish_hi` (enabled only when all four are true), `finish_en`, `draft_en`, `thumbs`; re-encode warnings; export check table; outputs; record guide.
 - `Thumbnails.tsx`: existing thumbnails, a slider with a proxy preview, "Grab full 4K still", a background picker, title/tag/side/focus/slot → the `thumbnail` job (PART is set by the server).
 - `Upload.tsx`: `metadata.md` rendered with a **Copy button on every ``` block** and the title checks under each title; file + YouTube Studio checklists; "I've uploaded it" / undo.

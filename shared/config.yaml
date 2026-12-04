@@ -145,5 +145,6 @@ upload:                     # YouTube Studio defaults, merged into every output/
   follow_line: "Follow for daily GTA 6 tips through launch week."
 
 studio:                     # Pipeline Studio (./vp studio)
+  min_cut: 30               # cut-list cuts up to this many seconds need "Cut anyway" + confirm (gameplay rule; editable)
   recordings:               # where new recordings are dropped (the game folders in 1-long-form/projects/ are always scanned too);
     - "~/temp gta 6"        # cleanup also trashes the original recording here (same file as raw/, hard link)

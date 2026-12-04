@@ -3,7 +3,7 @@
 The pipeline (./vp) does the work; this module only reads its files, makes small safe edits (cut list stretches),
 and starts jobs. Rules enforced here and in jobs.guard:
   - recordings are HARD-LINKED into raw/ (never copied or moved); folder names are series numbers only
-  - long-form cut-list stretches under 30 s can't be cut (user rule: never cut gameplay, only menus > 30 s)
+  - cut-list stretches shorter than studio.min_cut (30 s) only get cut after the user confirms an override
   - "uploaded" is a flag the user sets; cleanup needs it plus the typed part name; the final video is never trashed
 """
 import json
@@ -18,7 +18,6 @@ from . import jobs, projects, store
 from .projects import LONG, ROOT, SHORTS, cfg, jload, secs
 
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm"}
-MIN_CUT = 30.0          # user rule 2026-11-25: only menu/loading stretches LONGER than 30 s may be cut
 _du_cache = {}
 
 
@@ -150,6 +149,11 @@ def _merge(iv, gap=1.0):
     return out
 
 
+def min_cut():
+    """Editing preference (config studio.min_cut, default 30 s): shorter cuts need the user's explicit override."""
+    return float((cfg().get("studio") or {}).get("min_cut", 30))
+
+
 def cutlist_view(name):
     w = _w(name)
     cl = jload(w / "cutlist.json", None)
@@ -161,11 +165,11 @@ def cutlist_view(name):
             for c in (cl or {}).get("cuts", [])]
     # static / black stretches from prep: candidates for menu, map, phone or loading screens
     raw = [list(x) for k in ("black", "freeze", "dead") for x in an.get(k, [])]
-    stretches = []
+    stretches, mc = [], min_cut()
     for a, b in _merge(raw):
         is_cut = any(c["start"] <= a + 0.5 and c["end"] >= b - 0.5 for c in cuts)
-        stretches.append({"start": a, "end": b, "length": round(b - a, 1), "cuttable": b - a > MIN_CUT, "cut": is_cut})
-    return {"exists": cl is not None, "keep": keep, "cuts": cuts,
+        stretches.append({"start": a, "end": b, "length": round(b - a, 1), "cuttable": b - a > mc, "cut": is_cut})
+    return {"exists": cl is not None, "keep": keep, "cuts": cuts, "min_cut": mc,
             "chapters": [{"at": secs(c["at"]), "title": c["title"]} for c in (cl or {}).get("chapters", [])],
             "censor": (cl or {}).get("censor", []), "stretches": stretches,
             "source_duration": media.get("duration"), "has_proxy": (w / "proxy.mp4").exists(),
@@ -173,11 +177,23 @@ def cutlist_view(name):
             "approval": store.approval(name, "cutlist", w / "cutlist.json")}
 
 
-def cut_stretch(name, start, end, cut=True):
-    """Cut (or restore) one stretch. Only stretches longer than 30 s. Editing clears the approval (hash changes)."""
+def cut_stretch(name, start, end, cut=True, override=False, reason=None):
+    """Cut (or restore) any range of the source timeline. A cut shorter than studio.min_cut needs override=True
+    (the user confirmed it); the reason saved with the cut says so. Editing clears the approval (hash changes)."""
     start, end = float(start), float(end)
-    if cut and end - start <= MIN_CUT:
-        raise ValueError("only menu/loading stretches longer than 30 s may be cut (user rule: never cut gameplay)")
+    if end - start < 0.5:
+        raise ValueError("the range must be at least 0.5 s long")
+    dur = (jload(_w(name) / "media.json", {}) or {}).get("duration")
+    if start < 0 or (dur and end > dur + 0.5):
+        raise ValueError("the range is outside the recording")
+    mc = min_cut()
+    short = end - start <= mc
+    if cut and short and not override:
+        raise ValueError(f"this range is {end - start:.1f} s, not longer than {mc:g} s (gameplay rule): confirm to cut it anyway")
+    if cut:
+        note = str(reason or "").strip()[:120]
+        auto = f"user override: {end - start:.1f} s, under {mc:g} s (Studio)" if short else f"stretch > {mc:g} s (Studio)"
+        reason = f"{note} · {auto}" if note else auto
     f = _w(name) / "cutlist.json"
     cl = jload(f, None)
     if cl is None:
@@ -185,6 +201,8 @@ def cut_stretch(name, start, end, cut=True):
     keep = [dict(k, start=secs(k["start"]), end=secs(k["end"])) for k in cl.get("keep", [])]
     cuts = [c for c in cl.get("cuts", []) if not (abs(secs(c["start"]) - start) < 0.5 and abs(secs(c["end"]) - end) < 0.5)]
     if cut:
+        if not any(k["start"] < end and k["end"] > start for k in keep):
+            raise ValueError("nothing kept in that range (already cut)")
         new = []
         for k in keep:
             if k["end"] <= start or k["start"] >= end:
@@ -196,7 +214,7 @@ def cut_stretch(name, start, end, cut=True):
                 rest = {kk: v for kk, v in k.items() if kk != "chapter"} if k["start"] < start else dict(k)
                 new.append({**rest, "start": end})
         keep = new
-        cuts.append({"start": round(start, 2), "end": round(end, 2), "reason": "menu/loading stretch > 30 s (Studio)"})
+        cuts.append({"start": round(start, 2), "end": round(end, 2), "reason": reason})
     else:
         keep.append({"start": start, "end": end, "label": "restored"})
         keep.sort(key=lambda k: k["start"])
@@ -215,7 +233,8 @@ def cut_stretch(name, start, end, cut=True):
     else:
         cl.pop("cuts", None)
     f.write_text(json.dumps(cl, indent=2, ensure_ascii=False))
-    store.log_event(name, "cut_stretch" if cut else "restore_stretch", {"start": start, "end": end})
+    store.log_event(name, "cut_stretch" if cut else "restore_stretch",
+                    {"start": start, "end": end, **({"override": True} if cut and short else {})})
     return cutlist_view(name)
 
 

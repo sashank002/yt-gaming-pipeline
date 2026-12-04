@@ -196,7 +196,7 @@ Own voice: per line (`work/myvoice/line_NN.*`) or **free takes anywhere** (`work
 dialogue: the user's voice has priority, the game dips under it, duck_ratio 4), AI-voice on/off for unrecorded lines
 (`myvoice/settings.json`). Approvals are mirrored to `work/approvals.json`: **read it before rendering**.
 **Phase 2 built 2026-12-04:** Dashboard, New part (pick a recording from `~/temp gta 6`, next series number enforced,
-hard-link + prep, nudity optional), Cut list (keeps as thumbnails, stretches > 30 s cut/restore → `cutlist.json` `cuts`,
+hard-link + prep, nudity optional), Cut list (keeps as thumbnails, stretches > 30 s cut/restore, shorter ones or any range via "Cut anyway"/"Cut a range" (user override with confirm, threshold `studio.min_cut`) → `cutlist.json` `cuts`,
 approve, assemble), Render (readiness, export check table, record guide), Thumbnails (4K still grab, PART locked to the
 folder), Upload (metadata.md with a Copy button per block, title checks, checklist, **"I've uploaded it" = the upload
 confirmation**, a store flag), Cleanup (locked until uploaded, dry run + typed part name). Claude still writes the cut list,

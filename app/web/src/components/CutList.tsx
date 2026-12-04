@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { api, fmt, media } from "../api";
+import { api, fmt, media, parseTime } from "../api";
 import type { CutList as C, Job } from "../types";
 
 export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: Job[]; jobsDone: number }) {
   const [c, setC] = useState<C | null>(null);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [rng, setRng] = useState({ start: "", end: "", reason: "" });
   const video = useRef<HTMLVideoElement>(null);
   const running = jobs.some((j) => j.project === name && (j.status === "running" || j.status === "queued"));
 
@@ -24,7 +25,20 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
 
   const thumb = (t: number) => thumbs[(Math.round(t * 10) / 10).toFixed(1)];
   const seek = (t: number) => { const v = video.current; if (v) { v.currentTime = t; v.play().catch(() => {}); } };
-  const act = async (f: () => Promise<unknown>) => { try { setErr(null); await f(); await load(); } catch (e) { setErr((e as Error).message); } };
+  const act = async (f: () => Promise<unknown>) => { try { setErr(null); await f(); await load(); return true; } catch (e) { setErr((e as Error).message); return false; } };
+  const now = () => fmt(video.current?.currentTime ?? 0);
+  // a cut at or under min_cut is allowed, but only after the user confirms (the reason is saved in cutlist.json)
+  const cut = (start: number, end: number, reason?: string) => {
+    const short = end - start <= (c?.min_cut ?? 30);
+    if (short && !window.confirm(`This range is ${(end - start).toFixed(1)} s, not longer than ${c?.min_cut ?? 30} s.\n`
+      + "The usual rule keeps it (it may be gameplay). Cut it anyway?")) return Promise.resolve(false);
+    return act(() => api.cutStretch(name, start, end, true, short, reason));
+  };
+  const cutRange = async () => {
+    const a = parseTime(rng.start), b = parseTime(rng.end);
+    if (a == null || b == null || b <= a) { setErr("enter a start and an end (m:ss), end after start"); return; }
+    if (await cut(a, b, rng.reason || undefined)) setRng({ start: "", end: "", reason: "" });
+  };
 
   if (!c) return <div className="p-6 text-zinc-500">{err || "Loading…"}</div>;
   const dur = c.source_duration || 1;
@@ -62,8 +76,8 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
           </div>
           <div className="flex gap-4 text-[11px] text-zinc-500 mt-1">
             <span><i className="inline-block w-2 h-2 bg-emerald-700 mr-1" />kept</span>
-            <span><i className="inline-block w-2 h-2 bg-zinc-600 mr-1" />static/black under 30 s (always kept)</span>
-            <span><i className="inline-block w-2 h-2 bg-amber-500 mr-1" />over 30 s: check if menu/loading</span>
+            <span><i className="inline-block w-2 h-2 bg-zinc-600 mr-1" />static/black up to {c.min_cut} s (kept unless you override)</span>
+            <span><i className="inline-block w-2 h-2 bg-amber-500 mr-1" />over {c.min_cut} s: check if menu/loading</span>
             <span><i className="inline-block w-2 h-2 bg-red-600 mr-1" />cut</span>
             <span><i className="inline-block w-px h-2 bg-sky-400 mr-1" />chapter</span>
           </div>
@@ -102,7 +116,8 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
         <section>
           <h3 className="text-sm font-medium mb-1">Static / black stretches</h3>
           <div className="text-xs text-zinc-500 mb-2">
-            Only menu, map, phone, pause or loading screens <b>longer than 30 s</b> may be cut. Gameplay is never cut, quiet driving and walking included.
+            Usual rule: only menu, map, phone, pause or loading screens <b>longer than {c.min_cut} s</b> are cut; gameplay stays.
+            Shorter stretches can still be cut with <i>Cut anyway</i> (asks to confirm; the threshold is <code>studio.min_cut</code> in config).
           </div>
           <table className="text-sm w-full">
             <tbody>
@@ -112,9 +127,9 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
                   <td className="text-zinc-400">{s.length}s</td>
                   <td>{s.cuttable && thumb(s.start + 3) && <img src={media(name, thumb(s.start + 3))} className="h-10 rounded" />}</td>
                   <td className="text-right">
-                    {!s.cuttable ? <span className="text-xs text-zinc-500">kept (under 30 s)</span>
-                      : s.cut ? <button className="btn" onClick={() => act(() => api.cutStretch(name, s.start, s.end, false))}>Restore</button>
-                        : <button className="btn btn-warn" onClick={() => act(() => api.cutStretch(name, s.start, s.end, true))}>Cut (menu/loading)</button>}
+                    {s.cut ? <button className="btn" onClick={() => act(() => api.cutStretch(name, s.start, s.end, false))}>Restore</button>
+                      : s.cuttable ? <button className="btn btn-warn" onClick={() => cut(s.start, s.end)}>Cut (menu/loading)</button>
+                        : <button className="btn text-zinc-400" onClick={() => cut(s.start, s.end)}>Cut anyway</button>}
                   </td>
                 </tr>
               ))}
@@ -122,6 +137,38 @@ export default function CutList({ name, jobs, jobsDone }: { name: string; jobs: 
             </tbody>
           </table>
         </section>
+
+        <section>
+          <h3 className="text-sm font-medium mb-1">Cut a range</h3>
+          <div className="text-xs text-zinc-500 mb-2">Any part of the recording (source time, as in the player above). Ranges up to {c.min_cut} s ask to confirm.</div>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <input className="w-24" placeholder="start m:ss" value={rng.start} onChange={(e) => setRng({ ...rng, start: e.target.value })} />
+            <button className="btn text-xs" disabled={!c.has_proxy} onClick={() => setRng({ ...rng, start: now() })}>= player</button>
+            <span className="text-zinc-500">to</span>
+            <input className="w-24" placeholder="end m:ss" value={rng.end} onChange={(e) => setRng({ ...rng, end: e.target.value })} />
+            <button className="btn text-xs" disabled={!c.has_proxy} onClick={() => setRng({ ...rng, end: now() })}>= player</button>
+            <input className="flex-1 min-w-40" placeholder="reason (optional)" value={rng.reason} onChange={(e) => setRng({ ...rng, reason: e.target.value })} />
+            <button className="btn btn-warn" disabled={!c.exists} onClick={cutRange}>Cut</button>
+          </div>
+        </section>
+
+        {c.cuts.length > 0 && (
+          <section>
+            <h3 className="text-sm font-medium mb-1">Cuts</h3>
+            <table className="text-sm w-full">
+              <tbody>
+                {c.cuts.map((x, i) => (
+                  <tr key={i} className="border-b border-zinc-800">
+                    <td className="py-1"><button className="text-sky-400 hover:underline" onClick={() => seek(x.start)}>{fmt(x.start)} – {fmt(x.end)}</button></td>
+                    <td className="text-zinc-400">{(x.end - x.start).toFixed(1)}s</td>
+                    <td className={`text-xs ${x.reason.includes("override") ? "text-amber-400" : "text-zinc-500"}`}>{x.reason}</td>
+                    <td className="text-right"><button className="btn" onClick={() => act(() => api.cutStretch(name, x.start, x.end, false))}>Restore</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
 
         {c.censor.length > 0 && (
           <section>

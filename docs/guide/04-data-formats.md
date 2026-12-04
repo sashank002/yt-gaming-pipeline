@@ -50,7 +50,7 @@ With no cuts the two are identical.
 }
 ```
 - `keep`: ranges on the source timeline. Touching ranges are merged when stream-copying (chapter labels only).
-- `cuts` (written by the Studio's Cut list screen): `[{start, end, reason}]`, the stretches taken out of `keep` (only > 30 s menu/loading). Restoring one puts the range back into `keep`.
+- `cuts` (written by the Studio's Cut list screen): `[{start, end, reason}]`, the ranges taken out of `keep`: detected stretches > `studio.min_cut`, or any range the user picked. Cuts up to `min_cut` are user overrides and their `reason` starts with the user's note and says `user override: N s, under 30 s`. Restoring one puts the range back into `keep`.
 - `chapter` on a keep entry = a chapter at that entry's start. `chapters` = extra chapters at any source time.
 - `censor`: `mode` blur | pixelate | black; `box` normalised `[x, y, w, h]` (omit = full frame); `track` = person blur (§2.12). **Any censor forces a re-encode** of the whole video.
 
@@ -154,7 +154,7 @@ thumbnail_frame, pinned_comment), `upload.md`. Per-clip work: `work/clips/clip_X
 | `voice` | `engine`, `language`, `kokoro_voice`, `profiles` (channel/energetic, storyteller, deep_hype, hindi = Gemini Puck, hindi_parler, hindi_kokoro), `moods` (13 × {gemini, speed, pitch, gain, description}), `gemini` (model, voice, key_file, daily_limit 80, fallback, style; `pace_seconds` defaults to 4 in code), `parler_model`, `pronounce` (hi, hi_kokoro, hi_gemini, hi_parler), `my_voice` (isolate, pitch 0.95, chain, loudness −16), `max_pause` 0.14, `max_speed` 1.12, `max_event_delay` 3.0, `gap` 0.15, `dialogue_margin` (default 0.35), `max_dialogue_shift` (default 8) |
 | `captions` | Remotion caption style: font, words_per_page, colours, size, position, uppercase |
 | `upload` | YouTube defaults for Shorts upload sheets + `timezone`, `follow_line`, `include_credit` |
-| `studio` | `recordings`: folders where new recordings are dropped (default `~/temp gta 6`); New part lists them, cleanup trashes the hard-link twin there |
+| `studio` | `min_cut` (30): cut-list cuts up to this length need the user's "Cut anyway" confirm; `recordings`: folders where new recordings are dropped (default `~/temp gta 6`); New part lists them, cleanup trashes the hard-link twin there |
 
 Changing a `voice` value changes the TTS cache key, so lines get re-synthesised (and Gemini spends calls) on the
 next build.
