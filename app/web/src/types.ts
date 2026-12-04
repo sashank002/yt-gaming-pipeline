@@ -53,3 +53,47 @@ export interface Job {
 
 export const MOODS = ["warm", "funny", "excited", "action", "tense", "serious", "emotional", "mystery", "scary",
   "calm", "curious", "victory", "sarcastic"];
+
+// ---------------------------------------------------------------- phase 2
+
+export interface Flag { at: string; note: string }
+
+export interface Dashboard {
+  parts: (ProjectSummary & { size: number | null; uploaded: Flag | null })[];
+  shorts: { name: string; rendered: number; has_work: boolean; size: number | null }[];
+  disk: { free: number; total: number; trash: number | null };
+  gemini_today: { calls: number; limit: number | null };
+  waiting: { name: string; number: string; text: string }[];
+}
+
+export interface Recording { path: string; name: string; folder: string; size: number; modified: string; linked_to: string | null }
+export interface Recordings { files: Recording[]; games: string[]; next: Record<string, number> }
+
+export interface CutList {
+  exists: boolean;
+  keep: { start: number; end: number; label: string; chapter: string | null }[];
+  cuts: { start: number; end: number; reason: string }[];
+  chapters: { at: number; title: string }[];
+  censor: { start: string | number; end: string | number; mode: string; track?: unknown; box?: number[] }[];
+  stretches: { start: number; end: number; length: number; cuttable: boolean; cut: boolean }[];
+  source_duration: number | null; has_proxy: boolean; assembled: boolean; approval: Approval | null;
+}
+
+export interface ExportCheck { file: string; ok: boolean; rows: { ok: boolean; name: string; value: string }[] }
+export interface RenderView {
+  assembled: boolean; narration: { hi: boolean; en: boolean }; engine_hi: string | null;
+  approvals: { cutlist: Approval | null; script: Approval | null };
+  reencode: string[]; checks: ExportCheck[]; outputs: { name: string; size: number }[]; guide: string | null; has_work: boolean;
+}
+
+export interface ThumbsView { thumbnails: string[]; stills: string[]; candidates: string[]; part: string; duration: number | null; has_proxy: boolean }
+
+export interface MetadataView {
+  markdown: string | null; titles: { title: string; issues: string[] }[];
+  auto: Record<string, boolean>; manual: Record<string, boolean>; uploaded: Flag | null; has_shorts: boolean; stage: string;
+}
+
+export interface CleanupView {
+  ok: boolean; text: string; keep: string | null; items: { path: string; size: string }[]; frees: string | null;
+  uploaded: Flag | null; stage: string;
+}

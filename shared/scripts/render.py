@@ -297,6 +297,13 @@ def hdr10_levels(video, cache=None, every=20.0):
 
 # ---------------------------------------------------------------- final mix
 
+
+def aac_encoder():
+    """Apple AudioToolbox AAC when this ffmpeg has it: the native 'aac' encoder can add a +4 dB burst (Part 13, 28:33)."""
+    want = cfg()["audio"].get("aac_encoder", "aac_at")
+    enc = subprocess.run([cfg()["ffmpeg"], "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    return want if f" {want} " in enc else "aac"
+
 def finish(video_in, out, kind, narration=None, overlays=(), music=None, music_db=-22, audio_only=False):
     """Overlay graphics, duck game audio under narration, add music, loudnorm, final encode."""
     a = cfg()["audio"]
@@ -371,11 +378,11 @@ def finish(video_in, out, kind, narration=None, overlays=(), music=None, music_d
                   "-colorspace", "bt2020nc" if hdr else "bt709"]
     if audio_only:  # just the full mix (e.g. the English track for YouTube multi-language audio)
         ffmpeg(*inputs, "-filter_complex", ";".join(achain), "-map", "[aout]", "-vn",
-               "-c:a", "aac", "-b:a", "320k", str(out))
+               "-c:a", aac_encoder(), "-b:a", "320k", str(out))
         log(f"exported audio -> {out}")
         return out
     ffmpeg(*inputs, "-filter_complex", graph, "-map", vmap, "-map", "[aout]",
-           *vargs, "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", "-shortest", str(out))
+           *vargs, "-c:a", aac_encoder(), "-b:a", "320k", "-movflags", "+faststart", "-shortest", str(out))
     log(f"exported -> {out}")
     return out
 

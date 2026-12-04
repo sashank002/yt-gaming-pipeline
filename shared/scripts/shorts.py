@@ -279,6 +279,7 @@ def build_metadata(proj_dir):
                 "tags": tags,
                 "thumbnail_frame": u.get("thumbnail_frame"),
                 "pinned_comment": u.get("pinned_comment"),
+                "related_video": u.get("related_video"),   # YouTube Studio > Related video: links the Short to its long part
             })
     entries.sort(key=lambda e: (e["order"], e["file"]))
     (p.out / "metadata.json").write_text(json.dumps(entries, indent=2, ensure_ascii=False))
@@ -299,6 +300,8 @@ def build_metadata(proj_dir):
         if e["thumbnail_frame"]:
             md.append(f"**Thumbnail frame:** {e['thumbnail_frame']}")
             md.append("")
+        if e.get("related_video"):
+            md += [f"**Related video (Studio > Related video):** {e['related_video']}", ""]
         if e["pinned_comment"]:
             md += ["**Pinned comment**", "```", e["pinned_comment"], "```"]
     (p.out / "upload.md").write_text("\n".join(md) + "\n")

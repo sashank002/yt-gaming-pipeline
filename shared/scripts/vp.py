@@ -58,6 +58,9 @@ def cmd_voiceover(a):
     avoid = dialogue_intervals(p)
     log(f"[{a.lang or 'en'}] keeping narration clear of {len(avoid)} in-game dialogue stretches")
     build_narration(script, total, vo_dir, avoid=avoid)
+    if a.lang == "hi":   # which voice built this narration (Studio + final-render gate read it)
+        eng = (_profile(data.get("voice", "")) or {}).get("engine")
+        (vo_dir / "engine.txt").write_text("gemini" if eng == "gemini" else "draft")
     if a.lang in (None, "hi"):                    # free takes are recorded against the Hindi (main) video
         from voice import mix_takes
         mix_takes(vo_dir, p.work, total)

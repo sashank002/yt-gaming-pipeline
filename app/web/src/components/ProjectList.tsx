@@ -1,8 +1,8 @@
 import type { ProjectSummary } from "../types";
 
-const STAGE_COLOR: Record<string, string> = {
+export const STAGE_COLOR: Record<string, string> = {
   new: "bg-zinc-700", prepped: "bg-zinc-600", "cut list": "bg-indigo-700", "script draft": "bg-amber-700",
-  approved: "bg-sky-700", voiced: "bg-sky-600", rendered: "bg-emerald-700", cleaned: "bg-zinc-800 text-zinc-400",
+  approved: "bg-sky-700", voiced: "bg-sky-600", rendered: "bg-emerald-700", uploaded: "bg-emerald-900 text-emerald-200", cleaned: "bg-zinc-800 text-zinc-400",
 };
 
 export default function ProjectList({ projects, selected, onSelect }: {

@@ -12,7 +12,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import jobs, projects, store
+from . import jobs, part, projects, store
 
 WEB = Path(__file__).resolve().parent.parent / "web" / "dist"
 app = FastAPI(title="Pipeline Studio")
@@ -92,7 +92,7 @@ def approve(body: dict = Body(...)):
 
 @app.post("/api/jobs")
 def submit(body: dict = Body(...)):
-    return {"id": jobs.submit(body["name"], body["action"])}
+    return {"id": jobs.submit(body["name"], body["action"], body.get("params"))}
 
 
 @app.post("/api/jobs/cancel")
@@ -116,6 +116,79 @@ async def job_stream(request: Request):
                 yield f"data: {json.dumps(jobs.snapshot(), ensure_ascii=False)}\n\n"
             await asyncio.sleep(0.5)
     return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+# ---------------------------------------------------------------- phase 2: dashboard, new part, cut list, render,
+#                                                                   thumbnails, upload, cleanup
+
+@app.get("/api/dashboard")
+def dashboard():
+    return part.dashboard()
+
+
+@app.get("/api/recordings")
+def recordings():
+    return part.recordings()
+
+
+@app.post("/api/new_part")
+def new_part(body: dict = Body(...)):
+    return part.new_part(body["game"], body["number"], body["path"], bool(body.get("nudity")))
+
+
+@app.get("/api/cutlist")
+def cutlist(name: str):
+    return part.cutlist_view(name)
+
+
+@app.post("/api/cutlist/stretch")
+def cut_stretch(body: dict = Body(...)):
+    return part.cut_stretch(body["name"], body["start"], body["end"], bool(body.get("cut", True)))
+
+
+@app.post("/api/proxy_frames")
+def proxy_frames(body: dict = Body(...)):
+    return part.proxy_frames(body["name"], body["times"])
+
+
+@app.get("/api/render")
+def render_view(name: str):
+    return part.render_view(name)
+
+
+@app.post("/api/record_guide")
+def record_guide(body: dict = Body(...)):
+    return part.record_guide(body["name"])
+
+
+@app.get("/api/thumbs")
+def thumbs(name: str):
+    return part.thumbs_view(name)
+
+
+@app.post("/api/still")
+def still(body: dict = Body(...)):
+    return part.grab_still(body["name"], body["t"])
+
+
+@app.get("/api/metadata")
+def metadata(name: str):
+    return part.metadata_view(name)
+
+
+@app.post("/api/checklist")
+def checklist(body: dict = Body(...)):
+    return part.save_checklist(body["name"], body["items"])
+
+
+@app.post("/api/uploaded")
+def uploaded(body: dict = Body(...)):
+    return part.mark_uploaded(body["name"], bool(body.get("undo")))
+
+
+@app.get("/api/cleanup")
+def cleanup_dry(name: str):
+    return part.cleanup_dry(name)
 
 
 # ---------------------------------------------------------------- frames + media

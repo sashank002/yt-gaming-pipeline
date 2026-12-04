@@ -228,8 +228,8 @@ screens).
    - Pass 1: `loudnorm` in measure mode gives the integrated loudness of the mix. `gain = −14 − measured`.
    - Passes 2–3: apply `volume=gain`, upsample to 192 kHz, `alimiter` at true-peak −1.5 dB minus `audio.limiter_headroom` (2.5 dB; AAC overshoots, most on gunfire), back to 48 kHz, and measure with `ebur128`. If it's more than 0.3 LU off (the limiter lowers loudness on peaky game audio), correct the gain and re-measure once.
 5. Video args: copy, or `video_encode_args` when overlays exist. When copying VP9 with `long.fix_vp9_range`, add `-bsf:v vp9_metadata=color_range=tv -color_range tv` (**the PS5 range fix**) plus explicit container tags (`bt2020` / `smpte2084` / `bt2020nc` for HDR).
-6. `audio_only`: just the mix as AAC 320k (the English track).
-7. Otherwise: `-c:a aac -b:a 320k -movflags +faststart -shortest`. `faststart` moves the index to the front so YouTube can start processing before the upload finishes.
+6. `audio_only`: just the mix as AAC 320k (the English track). The encoder comes from `aac_encoder()`: Apple AudioToolbox `aac_at` (config `audio.aac_encoder`) when ffmpeg has it, else the native `aac`. The native encoder put a +0.7 dBFS burst into Part 13 (28:33) although the mix peaked at −3.95; `aac_at` gave −3.7 on the same mix.
+7. Otherwise: `-c:a <aac_encoder()> -b:a 320k -movflags +faststart -shortest`. `faststart` moves the index to the front so YouTube can start processing before the upload finishes.
 
 **`export_check`**
 - ffprobe for the video stream (codec, size, rate, pix_fmt, colour tags, side data) and the audio stream.
@@ -393,6 +393,6 @@ Used when a censor has `"track": {"target": [[t,x,y]…], "keep": [[t,x,y]…]}`
 |---|---|---|
 | `_size`, `_gb` | 12, 18 | sizes for the report |
 | `_trash(p)` | 22 | `shutil.move` into `~/.Trash`. If the name exists there, it appends `(<parent folders> HH.MM.SS)` and a counter. Falls back to Finder via `osascript` if the move fails. Restorable until the Trash is emptied. |
-| `cleanup(proj_dir, confirm, keep_lang)` | 43 | finds exactly one final `*_hi.mp4` (not an audio file), else exits. Doomed = everything in `output/` except that file, plus `work/` and `raw/`, plus **the original recording**, found by matching inodes of `raw/` files against video files in the game folder and its parent (the hard-link twin). Space freed is computed per unique inode (a hard-linked file counts once). Prints the plan; with `--confirm` trashes each item and renames the final to `<name>.mp4`. |
+| `cleanup(proj_dir, confirm, keep_lang)` | 43 | finds exactly one final `*_hi.mp4` (not an audio file), else exits. Doomed = everything in `output/` except that file, plus `work/` and `raw/`, plus **the original recording**, found by matching inodes of `raw/` files against video files in the game folder, its parent and the config `studio.recordings` folders (`~/temp gta 6`) (the hard-link twin). Space freed is computed per unique inode (a hard-linked file counts once). Prints the plan; with `--confirm` trashes each item and renames the final to `<name>.mp4`. |
 
 The final Hindi video is never in the doomed list **(user rule 2026-11-25)**.

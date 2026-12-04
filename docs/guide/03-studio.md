@@ -8,8 +8,9 @@ app/
 │   ├── __init__.py         package marker
 │   ├── main.py             HTTP API: routes, media streaming, own-voice endpoints, serves the built web app
 │   ├── projects.py         reads/writes project files: list + stages, detail, checks, saving the script, frames
+│   ├── part.py             phase 2: dashboard, new part, cut list, render/export check, thumbnails, upload, cleanup
 │   ├── jobs.py             job queue: runs ./vp as subprocesses, progress parsing, the approval gate
-│   └── store.py            SQLite (app/app.db): approvals with file hashes, jobs, audit log
+│   └── store.py            SQLite (app/app.db): approvals with file hashes, flags (uploaded), jobs, audit log
 ├── web/                    TypeScript, React 19, Vite 6, Tailwind 4
 │   ├── package.json        deps + scripts (dev, build)
 │   ├── vite.config.ts      React + Tailwind plugins; dev proxy /api and /media → :8766
@@ -20,9 +21,16 @@ app/
 │   │   ├── index.css       Tailwind import + base input/button classes (.btn, .chip)
 │   │   ├── types.ts        TS types mirroring the API JSON + MOODS list
 │   │   ├── api.ts          fetch wrappers for every endpoint + time helpers
-│   │   ├── App.tsx         layout, project list state, SSE job stream
+│   │   ├── App.tsx         layout, views (dashboard / new part / part tabs), SSE job stream
 │   │   └── components/
 │   │       ├── ProjectList.tsx  left sidebar: parts + stage chips + "Waiting on you"
+│   │       ├── Dashboard.tsx    stage cards, waiting list, disk, Gemini calls, Shorts jobs
+│   │       ├── NewPart.tsx      pick a recording, series number, hard-link + prep (nudity optional)
+│   │       ├── CutList.tsx      keeps as thumbnails, chapters, stretches > 30 s (cut/restore), approve, assemble
+│   │       ├── Render.tsx       readiness steps, render buttons, export check table, outputs, record guide
+│   │       ├── Thumbnails.tsx   moment picker, 4K still grab, background pick, thumbnail render
+│   │       ├── Upload.tsx       metadata.md with a Copy button per block, title checks, checklist, "I've uploaded it"
+│   │       ├── Cleanup.tsx      dry-run list, typed confirm, Trash (locked until uploaded)
 │   │       ├── Editor.tsx       the commentary editor screen (state owner) + LineTable
 │   │       ├── Timeline.tsx     zoomable timeline: dialogue, commentary blocks, chapters, playhead, drag
 │   │       ├── LineEditor.tsx   right panel: fields of one line, warnings, own-voice recorder
@@ -72,10 +80,13 @@ The pipeline files stay the source of truth. The database only adds what the app
 | `approve(project, item, path, note)` | 50 | hashes the file *now* and stores it (`INSERT OR REPLACE`), logs an `approve` event. Raises `ValueError` if the file doesn't exist. |
 | `unapprove(project, item, reason)` | 60 | deletes the row; logs `unapprove` only if a row existed |
 | `approval(project, item, path)` | 67 | returns `None` or `{approved_at, note, valid}`. **`valid` = the stored hash equals the file's current hash.** This is the core of the approval gate: any byte change to `voiceover_hi.json` (even from Claude in chat or a text editor) makes the approval invalid. |
-| `save_job(j)` | 78 | upsert a job row (log truncated to the last 20 000 chars) |
-| `recent_jobs(limit)` | 85 | newest first |
-| `log_event(project, type, detail)` | 93 | append to the audit log (detail stored as JSON) |
-| `events(project, limit)` | 99 | newest first, detail decoded |
+| `set_flag(project, item, note)` | 78 | a yes/no state the user confirmed (`uploaded`). Stored in `approvals` with `file_hash = 'flag'`, so it survives cleanup (work/ is gone after it). Logs a `flag` event. |
+| `clear_flag(project, item)` | 86 | removes it |
+| `flag(project, item)` | 90 | `None` or `{at, note}` |
+| `save_job(j)` | 99 | upsert a job row (log truncated to the last 20 000 chars) |
+| `recent_jobs(limit)` | 106 | newest first |
+| `log_event(project, type, detail)` | 114 | append to the audit log (detail stored as JSON) |
+| `events(project, limit)` | 120 | newest first, detail decoded |
 
 ### `server/projects.py` — reading and writing project data
 
@@ -90,7 +101,7 @@ Top of file: inserts `shared/scripts` into `sys.path` so it can `from common imp
 | `jload(path, default)` | 23 | JSON load that returns `default` on any error |
 | `secs(t)` | 30 | `"1:02.5"` / `62.5` / `None` → seconds |
 | `long_dir(name)` | 41 | `LONG/name` resolved; raises `ValueError` if it's outside `LONG` or not a directory (path-traversal guard) |
-| `stage_of(name)` | 50 | derives the stage from files: no `work/` → `cleaned` (if an mp4 exists) / `new`; `output/*_final_hi*` → `rendered`; valid script approval → `voiced` (if `vo_hi/engine.txt` says gemini) or `approved`; `voiceover_hi.json` → `script draft`; `cutlist.json` → `cut list`; `proxy.mp4` → `prepped`; else `new`. Checked in that order, so the furthest stage wins. |
+| `stage_of(name)` | 50 | derives the stage from files: no `work/` → `cleaned` (if an mp4 exists) / `new`; `output/*_final_hi*` → `uploaded` (if the store has the `uploaded` flag) or `rendered`; valid script approval → `voiced` (if `vo_hi/engine.txt` says gemini) or `approved`; `voiceover_hi.json` → `script draft`; `cutlist.json` → `cut list`; `proxy.mp4` → `prepped`; else `new`. Checked in that order, so the furthest stage wins. |
 | `_final_built(w)` | 70 | `vo_hi/engine.txt == "gemini"`. The pipeline itself doesn't record which engine built a narration, so the job runner writes this file after every Hindi voice job. |
 | `waiting_for(name, stage)` | 76 | the "Waiting on you" text per stage |
 | `list_projects()` | 82 | walks `1-long-form/projects/<game>/<n>`, numeric folders sorted numerically (`zfill(4)`), returns `{name, game, number, kind, stage, waiting, shorts}` |
@@ -130,22 +141,48 @@ Top of file: inserts `shared/scripts` into `sys.path` so it can `from common imp
 
 | Name | Line | What it does |
 |---|---|---|
-| `ACTIONS` | 18 | the only commands the app can run: `draft_hi` (`voiceover --lang hi`), `draft_en`, `final_hi` (`--final`, Gemini), `finish_hi`, `finish_en` |
-| `JOBS` | 25 | live jobs in memory (id → dict) |
-| `_q` | 26 | `queue.Queue` of job ids; **one worker thread**, so heavy jobs (GPU, disk) never run in parallel |
-| `_proc` | 27 | id → `Popen`, for cancel |
-| `_version` | 28 | counter bumped on every change; the SSE endpoint sends a snapshot only when it changes |
-| `guard(name, action)` | 35 | **server-side rules, raised as `PermissionError` (HTTP 403):** `final_hi` needs a script approval *and* it must be valid (hash matches); `finish_hi` needs valid cut-list and script approvals *and* `vo_hi/engine.txt == gemini`; `finish_en` needs a valid script approval |
-| `submit(name, action)` | 56 | validates the action and project, refuses a second queued/running job for the same part, runs `guard`, creates the job dict (`status: queued`), saves and logs it, puts it on the queue |
-| `cancel(jid)` | 73 | queued → marked cancelled (the worker skips it); running → `Popen.terminate()` (SIGTERM to `./vp`) |
-| `TIME_RE`, `PROG_RE` | 85–86 | progress patterns: ffmpeg `time=HH:MM:SS.xx` (render, as a fraction of duration) and `PROGRESS line n/N` (printed by `voice.build_narration` for exactly this purpose) |
-| `_run(jid)` | 89 | **re-runs `guard`** (the script could have been edited while the job waited), starts `./vp …` with `cwd=ROOT`, `HF_HUB_OFFLINE=1` (models are cached; no network lookups), line-buffered stdout+stderr merged. Reads line by line: updates `progress`/`step`, appends to the log (skipping noisy `frame=` lines), bumps the version at most twice a second. On exit code 0 → `done`, and for Hindi voice jobs writes `vo_hi/engine.txt` (`gemini` or `draft`). Saves the job and logs the result. |
-| `_worker()` | 138 | infinite loop over the queue; any exception marks the job failed instead of killing the thread |
-| `start()` | 149 | starts the daemon worker (called on app startup) |
-| `snapshot()` | 153 | the 20 newest jobs without the full log, plus `log_tail` (last 1500 chars) |
+| `ACTIONS` | 21 | the only commands the app can run: `draft_hi` (`voiceover --lang hi`), `draft_en`, `final_hi` (`--final`, Gemini), `finish_hi`, `finish_en`, `prep`, `nudity`, `cut`, `cut_preview`, `thumbs`, `thumbnail` (with `{image} {part} {title} {tag} {side} {focus} {slot}` placeholders), `cleanup` (`--confirm`) |
+| `JOBS` | 37 | live jobs in memory (id → dict) |
+| `_q` | 38 | `queue.Queue` of job ids; **one worker thread**, so heavy jobs (GPU, disk) never run in parallel |
+| `_proc` | 39 | id → `Popen`, for cancel |
+| `_version` | 40 | counter bumped on every change; the SSE endpoint sends a snapshot only when it changes |
+| `guard(name, action)` | 47 | **server-side rules, raised as `PermissionError` (HTTP 403):** `final_hi` needs a script approval *and* it must be valid (hash matches); `finish_hi` needs valid cut-list and script approvals *and* `vo_hi/engine.txt == gemini`; `finish_en` needs a valid script approval; `cut` needs a valid cut-list approval; `cleanup` needs the `uploaded` flag |
+| `check_params(name, action, params)` | 73 | validates job parameters before they reach the command line: `thumbnail` image must be a file inside the part, title required, PART = folder number (never from the client), side/focus/slot clamped; `cleanup` needs `confirm` == the exact part name |
+| `submit(name, action, params)` | 94 | validates the action and project, refuses a second queued/running job for the same part, runs `guard`, creates the job dict (`status: queued`), saves and logs it, puts it on the queue |
+| `cancel(jid)` | 113 | queued → marked cancelled (the worker skips it); running → `Popen.terminate()` (SIGTERM to `./vp`) |
+| `TIME_RE`, `PROG_RE` | 125–126 | progress patterns: ffmpeg `time=HH:MM:SS.xx` (render, as a fraction of duration) and `PROGRESS line n/N` (printed by `voice.build_narration` for exactly this purpose) |
+| `_run(jid)` | 129 | fills `{p}` and the params into the command, **re-runs `guard`** (the script could have been edited while the job waited), starts `./vp …` with `cwd=ROOT`, `HF_HUB_OFFLINE=1` (models are cached; no network lookups), line-buffered stdout+stderr merged. Reads line by line: updates `progress`/`step`, appends to the log (skipping noisy `frame=` lines), bumps the version at most twice a second. On exit code 0 → `done`, and for Hindi voice jobs writes `vo_hi/engine.txt` (`gemini` or `draft`). Saves the job and logs the result. A job with `then` (prep → `nudity` when asked for) submits that follow-up when it finishes. |
+| `_worker()` | 184 | infinite loop over the queue; any exception marks the job failed instead of killing the thread |
+| `start()` | 195 | starts the daemon worker (called on app startup) |
+| `snapshot()` | 199 | the 20 newest jobs without the full log, plus `log_tail` (last 1500 chars) |
 
 The project path is passed to `./vp` as the full relative path (`1-long-form/projects/gta 6/12`), so the
 long-form/shorts name ambiguity in `Project()` can't bite.
+
+### `server/part.py` — phase 2 screens
+
+Reads pipeline files, makes one kind of small edit (cut-list stretches), and starts jobs. Nothing here deletes files.
+
+| Name | Line | What it does |
+|---|---|---|
+| `MIN_CUT` | 21 | 30 s: the user rule (only menu/map/phone/loading stretches *longer* than 30 s may be cut) |
+| `_du(path)` | 27 | `du -sk` size (hard links counted once per call), cached 2 min |
+| `recording_dirs()` | 42 | config `studio.recordings` (default `~/temp gta 6`) + every game folder in `1-long-form/projects/` |
+| `_raw_inodes()` | 49 | inode → part for every file in any `raw/`, to show which recordings are already used |
+| `next_number(game)` | 62 | highest numbered folder + 1 (the next number in the **series**) |
+| `dashboard()` | 75 | parts with stage/size/uploaded, Shorts jobs, free disk, Trash size (`None` when macOS denies access), Gemini calls today, waiting list |
+| `recordings()` | 97 | video files in the recording dirs with size, date and `linked_to` |
+| `new_part(game, number, path, nudity)` | 111 | refuses non-numeric folder names, files outside the recording dirs, already-linked files, existing folders and any number other than `next_number`; **hard-links** (`os.link`) into `raw/` (never copies: if the link fails, the empty folder is removed and the error shown); queues `prep`, chained to `nudity` only when asked |
+| `cutlist_view(name)` | 153 | keeps, `cuts`, chapters, censors, and static/black stretches = `analysis.json` black + freeze + dead merged (`_merge`, 143), each with `cuttable` (> 30 s) and `cut` |
+| `cut_stretch(name, start, end, cut)` | 176 | cut: refuses ≤ 30 s, splits the keep ranges around the stretch (chapter stays on the first piece) and records it in `cutlist.json` `cuts`; restore: adds the range back and joins touching pieces. The file changes, so the cut-list approval becomes invalid (hash). |
+| `proxy_frames(name, times)` | 222 | cached 320 px frames from the proxy (source timeline), max 60 |
+| `export_checks(o)` / `render_view(name)` | 246 / 258 | parses `*_export_check.txt` (`PASS/FAIL  name  value`); readiness (approvals, assembled, `engine_hi`), re-encode warnings (censors, overlays), outputs, GUIDE.md |
+| `record_guide(name)` | 282 | runs `./vp record-guide` |
+| `to_source(name, t)` | 293 | assembled → source time (inverse cut map) |
+| `thumbs_view(name)` / `grab_still(name, t)` | 303 / 314 | thumbnails, stills (`work/thumbsrc/`), candidates; a full-res still from the raw file at the mapped time, tone-mapped with `common.sdr_only`, plus a warning if the transcript has dialogue there (subtitles) |
+| `metadata_view(name)` | 342 | `metadata.md`, title checks (`TITLE_RE`, ≤ 100 chars, `GTA 6 Part <folder n> \|`, no hashtags, "Mission" note), file checklist, saved manual checklist, `uploaded` flag |
+| `save_checklist` / `mark_uploaded` | 381 / 388 | manual items (`MANUAL_ITEMS`) → `work/upload_checklist.json`; uploaded needs a `*_final_hi.mp4`, sets the store flag and mirrors to `work/approvals.json` |
+| `cleanup_dry(name)` | 409 | runs `./vp cleanup` **without** `--confirm` and parses KEEP / items / "Frees about". The real cleanup is the `cleanup` job (guarded). |
 
 ### `server/main.py` — HTTP API
 
@@ -159,20 +196,34 @@ long-form/shorts name ambiguity in `Project()` can't bite.
 | `PUT /api/script?name=` | 49 | body `{lines}` → `save_script`, returns the fresh detail |
 | `POST /api/check?name=` | 55 | instant checks for **unsaved** edits. A line whose `orig_n` matches a saved line with identical `at, until, caption_hi, tts_hi, over_dialogue, mood, event_end` keeps its exact report warnings; changed or new lines get estimates. (Otherwise every untouched line would show false estimate warnings while you edit one.) |
 | `POST /api/approve` | 72 | `{name, item: script\|cutlist, undo?, note?}` → `store.approve/unapprove`, and mirrors to `work/approvals.json` (with the hash) because CLAUDE.md tells Claude to read that file before rendering |
-| `POST /api/jobs` | 93 | `{name, action}` → `jobs.submit` (403 if the gate refuses) |
+| `POST /api/jobs` | 93 | `{name, action, params?}` → `jobs.submit` (403 if the gate refuses) |
 | `POST /api/jobs/cancel` | 98 | `{id}` |
 | `GET /api/jobs` | 104 | live snapshot + DB history |
 | `GET /api/jobs/stream` | 109 | Server-Sent Events: an async generator that checks `jobs._version` every 0.5 s and yields `data: <json>\n\n` on change; stops when the client disconnects |
-| `GET /api/frames` | 123 | frame strip |
-| `GET /media?name=&path=` | 128 | streams a project file. Without `Range` → `FileResponse`. With `Range: bytes=a-b` → 206 with `Content-Range`, streamed in 1 MB chunks. Needed so `<video>` can seek in a 1 GB proxy without downloading it. |
-| `POST /api/record?name=&line=` | 166 | raw audio body (MediaRecorder blob); extension from `Content-Type` (`EXT` map, default webm); replaces any old `line_NN.*` |
-| `POST /api/take?name=&at=` | 177 | saves `myvoice/takes/take_<ms>.ext` and upserts `takes.json` sorted by time |
-| `POST /api/delete_take` | 190 | removes from `takes.json`; the file moves to `myvoice/removed/` |
-| `POST /api/delete_recording` | 205 | moves `line_NN.*` to `removed/` |
-| `POST /api/enhance` | 214 | runs `voice.enhance_my_voice` (Demucs + EQ chain) into `myvoice/preview/<stem>.wav` and returns its path |
-| `POST /api/voice_settings` | 231 | `myvoice/settings.json {ai_lines}`: when false, `./vp voiceover` drops lines without a recording |
-| static + SPA | 240 | if `web/dist` exists: `/assets` as static files, and every other path returns `index.html` (client-side app) |
-| `serve(port, open_browser)` | 248 | `uvicorn.run(app, host="127.0.0.1", …)`, local only; opens the browser 1.5 s later via `open` |
+| `GET /api/dashboard` | 124 | `part.dashboard()` |
+| `GET /api/recordings` | 129 | `part.recordings()` |
+| `POST /api/new_part` | 134 | `{game, number, path, nudity}` → `part.new_part` |
+| `GET /api/cutlist?name=` | 139 | `part.cutlist_view` |
+| `POST /api/cutlist/stretch` | 144 | `{name, start, end, cut}` → `part.cut_stretch` |
+| `POST /api/proxy_frames` | 149 | `{name, times}` → single proxy frames (source timeline) |
+| `GET /api/render?name=` | 154 | `part.render_view` |
+| `POST /api/record_guide` | 159 | runs `./vp record-guide`, returns GUIDE.md |
+| `GET /api/thumbs?name=` | 164 | `part.thumbs_view` |
+| `POST /api/still` | 169 | `{name, t}` → `part.grab_still` |
+| `GET /api/metadata?name=` | 174 | `part.metadata_view` |
+| `POST /api/checklist` | 179 | `{name, items}` → `work/upload_checklist.json` |
+| `POST /api/uploaded` | 184 | `{name, undo?}` → `part.mark_uploaded` |
+| `GET /api/cleanup?name=` | 189 | dry run (`./vp cleanup` without `--confirm`), parsed |
+| `GET /api/frames` | 196 | frame strip |
+| `GET /media?name=&path=` | 201 | streams a project file. Without `Range` → `FileResponse`. With `Range: bytes=a-b` → 206 with `Content-Range`, streamed in 1 MB chunks. Needed so `<video>` can seek in a 1 GB proxy without downloading it. |
+| `POST /api/record?name=&line=` | 239 | raw audio body (MediaRecorder blob); extension from `Content-Type` (`EXT` map, default webm); replaces any old `line_NN.*` |
+| `POST /api/take?name=&at=` | 250 | saves `myvoice/takes/take_<ms>.ext` and upserts `takes.json` sorted by time |
+| `POST /api/delete_take` | 263 | removes from `takes.json`; the file moves to `myvoice/removed/` |
+| `POST /api/delete_recording` | 278 | moves `line_NN.*` to `removed/` |
+| `POST /api/enhance` | 287 | runs `voice.enhance_my_voice` (Demucs + EQ chain) into `myvoice/preview/<stem>.wav` and returns its path |
+| `POST /api/voice_settings` | 304 | `myvoice/settings.json {ai_lines}`: when false, `./vp voiceover` drops lines without a recording |
+| static + SPA | 313 | if `web/dist` exists: `/assets` as static files, and every other path returns `index.html` (client-side app) |
+| `serve(port, open_browser)` | 321 | `uvicorn.run(app, host="127.0.0.1", …)`, local only; opens the browser 1.5 s later via `open` |
 
 `./vp studio` (vp.py) adds `app/` to `sys.path` and calls `server.main.serve`.
 
@@ -191,14 +242,24 @@ Mirror of the API JSON: `Line` (`n` saved index, `orig_n` for saving, `at/until/
 - `fmt` / `parseTime` (lines 38–48) convert between seconds and `M:SS.s`.
 
 ### `src/App.tsx`
-- State: `projects`, `selected` (remembered in `localStorage`, every access wrapped in try/catch), `jobs`, and `jobsDone`.
+- State: `projects`, `view` (`dashboard` | `new` | `part` with a `tab`; remembered in `localStorage`, every access wrapped in try/catch), `jobs`, and `jobsDone`.
+- Part tabs: Cut list · Commentary (`Editor`) · Render · Thumbnails · Upload · Cleanup. Each screen is keyed by the part name and reloads when `jobsDone` changes.
 - Opens **one `EventSource("/api/jobs/stream")`** for the whole app. On each message it stores the job list, and whenever the set of *finished* jobs changes it bumps `jobsDone` and reloads the project list. The `Editor` reloads its detail when `jobsDone` changes, which is how a finished draft refreshes the warnings without polling.
-- Layout: sidebar (`ProjectList`) | `Editor` (keyed by project name, so switching parts resets all editor state) | `JobsPanel`.
+- Layout: sidebar (Dashboard / New part buttons + `ProjectList`) | the current view | `JobsPanel`.
 
 ### `src/components/ProjectList.tsx`
 - A "Waiting on you" block lists every project with a `waiting` text.
 - Then all parts, newest first, with a coloured stage chip (`STAGE_COLOR`).
 - Non-GTA games are prefixed with the game name.
+
+### Phase 2 screens
+- `Dashboard.tsx`: stat tiles (free disk, Gemini calls, running jobs), "Waiting on you" (opens the right tab per stage), part cards with a 9-step stage bar, Shorts jobs table.
+- `NewPart.tsx`: radio list of unused recordings, game + number (must equal the suggested series number), nudity checkbox → `api.newPart`, then opens the Cut list tab.
+- `CutList.tsx`: proxy player (source timeline), a bar with keeps / stretches / cuts / chapters, keep and chapter cards with frames, the stretch table (Cut only on > 30 s), approve / undo, cut preview and Assemble (needs approval).
+- `Render.tsx`: four readiness tiles, buttons for `finish_hi` (enabled only when all four are true), `finish_en`, `draft_en`, `thumbs`; re-encode warnings; export check table; outputs; record guide.
+- `Thumbnails.tsx`: existing thumbnails, a slider with a proxy preview, "Grab full 4K still", a background picker, title/tag/side/focus/slot → the `thumbnail` job (PART is set by the server).
+- `Upload.tsx`: `metadata.md` rendered with a **Copy button on every ``` block** and the title checks under each title; file + YouTube Studio checklists; "I've uploaded it" / undo.
+- `Cleanup.tsx`: locked notice until uploaded, the kept file, the Trash list and space freed, a box where the exact part name must be typed.
 
 ### `src/components/Editor.tsx` — the main screen (state owner)
 

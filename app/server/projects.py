@@ -54,7 +54,7 @@ def stage_of(name):
     if not w.exists():
         return "cleaned" if outs else "new"
     if any("_final_hi" in f for f in outs):
-        return "rendered"
+        return "uploaded" if store.flag(name, "uploaded") else "rendered"
     sa = store.approval(name, "script", w / "voiceover_hi.json")
     if sa and sa["valid"]:
         return "voiced" if (w / "vo_hi" / "narration.wav").exists() and _final_built(w) else "approved"
@@ -76,7 +76,8 @@ def _final_built(w):
 def waiting_for(name, stage):
     return {"script draft": "Review and approve the commentary script",
             "cut list": "Review the cut list",
-            "rendered": "Upload to YouTube, then confirm the upload"}.get(stage)
+            "rendered": "Upload to YouTube, then confirm the upload",
+            "uploaded": "Clean up (files to the Trash)"}.get(stage)
 
 
 def list_projects():
@@ -172,6 +173,18 @@ def fmt(t):
 
 # ---------------------------------------------------------------- detail
 
+def duration_of(w):
+    """Assembled length (sum of kept pieces) once cut, else the joined source length."""
+    cutmap = jload(w / "cutmap.json", [])
+    if cutmap:
+        return sum(c["src_end"] - c["src_start"] for c in cutmap)
+    return (jload(w / "media.json", {}) or {}).get("duration")
+
+
+def duration(name):
+    return duration_of(long_dir(name) / "work")
+
+
 def detail(name):
     d = long_dir(name)
     w = d / "work"
@@ -192,12 +205,7 @@ def detail(name):
                       "tts_hi": h.get("tts", ""), "caption_hi": h.get("caption", ""),
                       "text_en": e.get("tts") or e.get("caption") or "", "recording": rec,
                       "placed_hi": rep_hi.get(n), "placed_en": rep_en.get(n)})
-    media = jload(w / "media.json", {}) or {}
-    cutmap = jload(w / "cutmap.json", [])
-    if cutmap:   # assembled length = sum of kept pieces
-        duration = sum(c["src_end"] - c["src_start"] for c in cutmap)  # assembled length = sum of kept pieces
-    else:
-        duration = media.get("duration")
+    duration = duration_of(w)
     dlg = dialogue(name)
     instant = check_lines(lines, dlg, duration)
     estimated = {"DIALOGUE", "LONG", "CROWDED", "RUNS_PAST"}   # rough guesses, replaced by the exact draft report

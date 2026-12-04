@@ -73,6 +73,27 @@ def approval(project, item, path):
     return {"approved_at": r["approved_at"], "note": r["note"], "valid": r["file_hash"] == file_hash(path)}
 
 
+# ---------------------------------------------------------------- flags (no file behind them, e.g. "uploaded")
+
+def set_flag(project, item, note=""):
+    """A yes/no state the user confirmed (e.g. 'uploaded'). Kept in the approvals table with hash 'flag', so it
+    survives cleanup (work/ is gone afterwards)."""
+    with _lock, _conn() as c:
+        c.execute("INSERT OR REPLACE INTO approvals VALUES (?,?,?,?,?)", (project, item, "flag", now(), note))
+    log_event(project, "flag", {"item": item, "note": note})
+
+
+def clear_flag(project, item):
+    unapprove(project, item, "flag cleared")
+
+
+def flag(project, item):
+    with _lock, _conn() as c:
+        r = c.execute("SELECT approved_at, note FROM approvals WHERE project=? AND item=? AND file_hash='flag'",
+                      (project, item)).fetchone()
+    return {"at": r["approved_at"], "note": r["note"]} if r else None
+
+
 # ---------------------------------------------------------------- jobs
 
 def save_job(j):

@@ -1,4 +1,5 @@
-import type { Line, ProjectDetail, ProjectSummary, Warning } from "./types";
+import type { CleanupView, CutList, Dashboard, Line, MetadataView, ProjectDetail, ProjectSummary, Recordings, RenderView,
+  ThumbsView, Warning } from "./types";
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -18,7 +19,8 @@ export const api = {
   check: (name: string, lines: Line[]) => req<Warning[][]>(`/api/check?${q(name)}`, json("POST", { lines })),
   approve: (name: string, item: "script" | "cutlist", undo = false, note = "") =>
     req<ProjectDetail>("/api/approve", json("POST", { name, item, undo, note })),
-  submit: (name: string, action: string) => req<{ id: string }>("/api/jobs", json("POST", { name, action })),
+  submit: (name: string, action: string, params?: Record<string, string | number>) =>
+    req<{ id: string }>("/api/jobs", json("POST", { name, action, params })),
   cancel: (id: string) => req("/api/jobs/cancel", json("POST", { id })),
   frames: (name: string, start: number, end: number, every = 1.5) =>
     req<{ t: number; file: string }[]>(`/api/frames?${q(name)}&start=${start}&end=${end}&every=${every}`),
@@ -31,7 +33,28 @@ export const api = {
   enhance: (name: string, opts: { line?: number; take?: string }) =>
     req<{ file: string }>("/api/enhance", json("POST", { name, ...opts })),
   voiceSettings: (name: string, ai_lines: boolean) => req("/api/voice_settings", json("POST", { name, ai_lines })),
+  // phase 2
+  dashboard: () => req<Dashboard>("/api/dashboard"),
+  recordings: () => req<Recordings>("/api/recordings"),
+  newPart: (game: string, number: number, path: string, nudity: boolean) =>
+    req<{ name: string; job: string }>("/api/new_part", json("POST", { game, number, path, nudity })),
+  cutlist: (name: string) => req<CutList>(`/api/cutlist?${q(name)}`),
+  cutStretch: (name: string, start: number, end: number, cut: boolean) =>
+    req<CutList>("/api/cutlist/stretch", json("POST", { name, start, end, cut })),
+  proxyFrames: (name: string, times: number[]) =>
+    req<{ t: number; file: string }[]>("/api/proxy_frames", json("POST", { name, times })),
+  render: (name: string) => req<RenderView>(`/api/render?${q(name)}`),
+  recordGuide: (name: string) => req<{ guide: string }>("/api/record_guide", json("POST", { name })),
+  thumbs: (name: string) => req<ThumbsView>(`/api/thumbs?${q(name)}`),
+  still: (name: string, t: number) => req<{ file: string; warning: string | null }>("/api/still", json("POST", { name, t })),
+  metadata: (name: string) => req<MetadataView>(`/api/metadata?${q(name)}`),
+  checklist: (name: string, items: Record<string, boolean>) => req("/api/checklist", json("POST", { name, items })),
+  uploaded: (name: string, undo = false) => req<MetadataView>("/api/uploaded", json("POST", { name, undo })),
+  cleanup: (name: string) => req<CleanupView>(`/api/cleanup?${q(name)}`),
 };
+
+export const gb = (n: number | null | undefined) =>
+  n == null ? "n/a" : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
 
 export const media = (name: string, path: string) => `/media?${q(name)}&path=${encodeURIComponent(path)}`;
 

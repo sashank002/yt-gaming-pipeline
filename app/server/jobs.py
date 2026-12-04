@@ -3,6 +3,8 @@
 Guards live HERE (server side), not only as greyed-out buttons:
   final_hi  (paid Gemini voice)  -> refused unless the script approval matches the current voiceover_hi.json
   finish_hi (final 4K render)    -> refused unless cut list + script are approved AND the Hindi voice was built with Gemini
+  cut       (assemble)           -> refused unless the cut list is approved
+  cleanup   (files to the Trash) -> refused unless the part is marked uploaded AND the typed name matches
 """
 import os
 import queue
@@ -11,6 +13,7 @@ import subprocess
 import threading
 import time
 import uuid
+from pathlib import Path
 
 from . import projects, store
 
@@ -21,6 +24,15 @@ ACTIONS = {
     "final_hi": (["voiceover", "{p}", "--lang", "hi", "--final"], "Build final Gemini voice (Hindi, paid)"),
     "finish_hi": (["finish", "{p}", "--lang", "hi"], "Render final 4K Hindi video"),
     "finish_en": (["finish", "{p}", "--lang", "en"], "Render English audio track"),
+    "prep": (["prep", "{p}"], "Prep: proxy, transcript, analysis"),
+    "nudity": (["nudity", "{p}"], "Nudity scan"),
+    "cut": (["cut", "{p}"], "Assemble the cut (4K)"),
+    "cut_preview": (["cut", "{p}", "--preview"], "Cut preview (720p)"),
+    "thumbs": (["thumbs", "{p}"], "Thumbnail candidates"),
+    "thumbnail": (["thumbnail", "{p}", "--image", "{image}", "--label", "PART", "--mission", "{part}",
+                   "--title", "{title}", "--tag", "{tag}", "--side", "{side}", "--focus", "{focus}", "--name", "{slot}"],
+                  "Render thumbnail"),
+    "cleanup": (["cleanup", "{p}", "--confirm"], "Cleanup: move files to the Trash"),
 }
 JOBS = {}            # id -> job dict (live); finished jobs are also saved in SQLite
 _q = queue.Queue()
@@ -51,18 +63,46 @@ def guard(name, action):
             raise PermissionError("Build the final Gemini voice first (the current Hindi voice is the free draft).")
     if action == "finish_en" and not (script and script["valid"]):
         raise PermissionError("Approve the script before rendering the English track.")
+    if action == "cut" and not (cut and cut["valid"]):
+        raise PermissionError("Approve the cut list before assembling the 4K cut.")
+    if action == "cleanup":
+        if not store.flag(name, "uploaded"):
+            raise PermissionError("Cleanup is locked until you mark the part as uploaded.")
 
 
-def submit(name, action):
+def check_params(name, action, params):
+    """Validate job parameters (they end up on a command line)."""
+    params = {k: str(v) for k, v in (params or {}).items()}
+    if action == "thumbnail":
+        d = projects.long_dir(name)
+        img = (d / params.get("image", "")).resolve()
+        if d.resolve() not in img.parents or not img.is_file():
+            raise ValueError("pick a frame first")
+        params["image"] = str(img)
+        params["part"] = Path(name).name                       # series rule: the big number = folder number
+        if not params.get("title", "").strip():
+            raise ValueError("thumbnail needs a title")
+        params.setdefault("tag", "HINDI")
+        params["side"] = params.get("side") if params.get("side") in ("left", "right") else "left"
+        params["focus"] = str(min(1.0, max(0.0, float(params.get("focus") or 0.6))))
+        params["slot"] = params.get("slot") if params.get("slot", "") in list("abcdef") else "a"
+    if action == "cleanup" and params.get("confirm", "").strip() != name:
+        raise PermissionError(f'Type the part name exactly ("{name}") to confirm the cleanup.')
+    return params
+
+
+def submit(name, action, params=None):
     if action not in ACTIONS:
         raise ValueError("unknown action")
     projects.long_dir(name)
     if any(j["project"] == name and j["status"] in ("queued", "running") for j in JOBS.values()):
         raise ValueError("a job for this part is already queued or running")
     guard(name, action)
+    params = check_params(name, action, params)
     jid = uuid.uuid4().hex[:8]
     JOBS[jid] = {"id": jid, "project": name, "action": action, "label": ACTIONS[action][1], "status": "queued",
-                 "progress": None, "started_at": store.now(), "ended_at": None, "log": "", "step": "waiting"}
+                 "progress": None, "started_at": store.now(), "ended_at": None, "log": "", "step": "waiting",
+                 "params": params}
     store.save_job(JOBS[jid])
     store.log_event(name, "job_queued", {"action": action})
     _q.put(jid)
@@ -100,8 +140,9 @@ def _run(jid):
         return
     j.update(status="running", step="starting", started_at=store.now())
     _bump()
-    duration = (projects.detail(name) or {}).get("duration") or 0
-    args = [a.replace("{p}", str(projects.long_dir(name).relative_to(ROOT))) for a in ACTIONS[action][0]]
+    duration = projects.duration(name) or 0
+    vals = {"p": str(projects.long_dir(name).relative_to(ROOT)), **j.get("params", {})}
+    args = [re.sub(r"\{(\w+)\}", lambda m: vals[m[1]], a) for a in ACTIONS[action][0]]
     p = subprocess.Popen([str(ROOT / "vp"), *args], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, bufsize=1, env={**os.environ, "HF_HUB_OFFLINE": "1"})
     _proc[jid] = p
@@ -133,6 +174,11 @@ def _run(jid):
     store.save_job(j)
     store.log_event(name, "job_" + j["status"], {"action": action})
     _bump()
+    if j["status"] == "done" and j.get("then"):   # follow-up step (e.g. prep -> nudity scan when asked for)
+        try:
+            submit(name, j["then"])
+        except Exception as e:
+            j["log"] += f"\n[studio] could not start {j['then']}: {e}"
 
 
 def _worker():
@@ -152,4 +198,4 @@ def start():
 
 def snapshot():
     live = sorted(JOBS.values(), key=lambda j: j["started_at"], reverse=True)
-    return [{k: v for k, v in j.items() if k != "log"} | {"log_tail": j["log"][-1500:]} for j in live[:20]]
+    return [{k: v for k, v in j.items() if k not in ("log", "params")} | {"log_tail": j["log"][-1500:]} for j in live[:20]]

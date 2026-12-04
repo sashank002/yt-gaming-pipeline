@@ -195,9 +195,12 @@ mirrored to work/approvals.json. After building the web app: `cd app/web && npm 
 Own voice: per line (`work/myvoice/line_NN.*`) or **free takes anywhere** (`work/myvoice/takes.json`, may overlap game
 dialogue: the user's voice has priority, the game dips under it, duck_ratio 4), AI-voice on/off for unrecorded lines
 (`myvoice/settings.json`). Approvals are mirrored to `work/approvals.json`: **read it before rendering**.
-**Old review desk removed (user decision 2026-12-03, `shared/ui/` + `./vp ui` deleted).** Its remaining features are
-Studio phase 2/3 work: cut list as thumbnails, upload sheets (metadata.md / upload.md) with copy buttons, cleanup
-(dry run + typed confirm), record guide, Shorts preview + clip approval. Until then those happen in chat/terminal.
+**Phase 2 built 2026-12-04:** Dashboard, New part (pick a recording from `~/temp gta 6`, next series number enforced,
+hard-link + prep, nudity optional), Cut list (keeps as thumbnails, stretches > 30 s cut/restore → `cutlist.json` `cuts`,
+approve, assemble), Render (readiness, export check table, record guide), Thumbnails (4K still grab, PART locked to the
+folder), Upload (metadata.md with a Copy button per block, title checks, checklist, **"I've uploaded it" = the upload
+confirmation**, a store flag), Cleanup (locked until uploaded, dry run + typed part name). Claude still writes the cut list,
+script and metadata.md in chat; the Studio shows them. Phase 3 (Shorts board) still happens in chat/terminal.
 
 ## Tools
 - ffmpeg-full (`/opt/homebrew/opt/ffmpeg-full/bin`), yt-dlp, Python 3.12 venv in `.venv` (uv),

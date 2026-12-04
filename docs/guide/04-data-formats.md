@@ -23,10 +23,11 @@ With no cuts the two are identical.
 | `masks/<s>_<e>.mp4` | track | blur mask (white = blur), 960×540 gray 10 fps |
 | `voiceover_hi.json` / `voiceover.json` | **Claude** / Studio | see §4.3 |
 | `_voiceover_hi.json` | voiceover | generated copy with `audio` keys / draft voice swap. **Never edit.** |
-| `vo_hi/`, `vo/` | voiceover | `narration.wav` (24 kHz mono), `report.txt`, `words.json` `[{text, start, end}]`, `captions.srt`, `cache/<hash>.wav` (one per synthesised line), `engine.txt` (Studio: `gemini` or `draft`) |
+| `vo_hi/`, `vo/` | voiceover | `narration.wav` (24 kHz mono), `report.txt`, `words.json` `[{text, start, end}]`, `captions.srt`, `cache/<hash>.wav` (one per synthesised line), `engine.txt` (`gemini` or `draft`: written by `./vp voiceover --lang hi` and by Studio jobs; the final-render gate reads it) |
 | `voiceover_script.md` | Claude / Studio | readable table of the Hindi lines |
 | `myvoice/` | Studio | `line_NN.<webm\|m4a\|ogg>` (own recording for line NN), `takes/take_<ms>.<ext>`, `takes.json [{at, file}]`, `settings.json {ai_lines}`, `preview/` (enhanced previews), `removed/` (never deleted) |
-| `approvals.json` | Studio | `{script\|cutlist\|clips: {at, note, hash?, by?}}` |
+| `approvals.json` | Studio | `{script\|cutlist\|clips: {at, note, hash?, by?}, uploaded?: {at, by}}` |
+| `upload_checklist.json` | Studio | `{thumbnail_set, audio_track_added, chapters_in_desc, playlist, end_screen, related_video: bool}` (Upload tab) |
 | `hdr_levels.json` | finish | `{video, maxcll, maxfall}` |
 | `ui_frames/<t>.jpg` | Studio | frame-strip cache |
 | `cards.json`, `cards/`, `overlays.json` | cards | chapter/title cards (not used for long-form finals) |
@@ -49,6 +50,7 @@ With no cuts the two are identical.
 }
 ```
 - `keep`: ranges on the source timeline. Touching ranges are merged when stream-copying (chapter labels only).
+- `cuts` (written by the Studio's Cut list screen): `[{start, end, reason}]`, the stretches taken out of `keep` (only > 30 s menu/loading). Restoring one puts the range back into `keep`.
 - `chapter` on a keep entry = a chapter at that entry's start. `chapters` = extra chapters at any source time.
 - `censor`: `mode` blur | pixelate | black; `box` normalised `[x, y, w, h]` (omit = full frame); `track` = person blur (§2.12). **Any censor forces a re-encode** of the whole video.
 
@@ -106,13 +108,13 @@ Parsed by `app/server/projects.read_report` (regex `REPORT_RE`).
   "voiceover": [{"at": 0.3, "tts": "…", "caption": "…", "mood": "excited", "over_dialogue": true}],
   "texts": [{"text": "6 AM: gym", "start": 0, "end": 2, "kind": "label"}],
   "upload": {"tags": ["gta 6", "…"], "game_title": "Grand Theft Auto VI", "thumbnail_frame": "0:34",
-             "pinned_comment": "…", "playlist": "…",
+             "pinned_comment": "…", "playlist": "…", "related_video": "GTA 6 Part 13 (long)",
              "schedule": {"publish_at": "7 Dec 2026, 7:00 PM IST", "order": 1}}
 }]}
 ```
 `start/end` (or `segments`) are on the **source** timeline; `voiceover.at` is relative to the clip start.
 `audio`: `original | custom`. `captions`: `voiceover | transcript | both | none`. `texts` → EditOverlay instead of
-captions. `upload.tags` must be a **list** (a string gets split into letters by `", ".join`).
+captions. `upload.related_video` = the long part to pick in Studio's *Related video* field (growth rule: every Short links to its full part). `upload.tags` must be a **list** (a string gets split into letters by `", ".join`).
 
 Outputs: `output/short_XX_<slug>.mp4`, `metadata.json` (per Short: order, file, post_at, title, description, tags,
 thumbnail_frame, pinned_comment), `upload.md`. Per-clip work: `work/clips/clip_XX_vertical.mov`,
@@ -148,10 +150,11 @@ thumbnail_frame, pinned_comment), `upload.md`. Per-clip work: `work/clips/clip_X
 | `analysis` | `dead_min_seconds` 4, `spike_db` 8 |
 | `long` | `height` 2160, `max_fps` 60, `encoder`, `hdr: keep`, `fix_vp9_range`, `copy_video`, `video_bitrate` 100M (re-encode only), `x264_crf`, `audio_fade` 0.12, `video_lang: hi` |
 | `shorts` | 1080×1920, `max_fps` 60, `video_bitrate` 30M, `default_layout`, `min_len`/`max_len` |
-| `audio` | `loudness` −14, `true_peak` −1.5, `limiter_headroom` 2.5, `duck_threshold` 0.02, `duck_ratio` 4 |
+| `audio` | `loudness` −14, `true_peak` −1.5, `limiter_headroom` 2.5, `aac_encoder` aac_at, `duck_threshold` 0.02, `duck_ratio` 4 |
 | `voice` | `engine`, `language`, `kokoro_voice`, `profiles` (channel/energetic, storyteller, deep_hype, hindi = Gemini Puck, hindi_parler, hindi_kokoro), `moods` (13 × {gemini, speed, pitch, gain, description}), `gemini` (model, voice, key_file, daily_limit 80, fallback, style; `pace_seconds` defaults to 4 in code), `parler_model`, `pronounce` (hi, hi_kokoro, hi_gemini, hi_parler), `my_voice` (isolate, pitch 0.95, chain, loudness −16), `max_pause` 0.14, `max_speed` 1.12, `max_event_delay` 3.0, `gap` 0.15, `dialogue_margin` (default 0.35), `max_dialogue_shift` (default 8) |
 | `captions` | Remotion caption style: font, words_per_page, colours, size, position, uppercase |
 | `upload` | YouTube defaults for Shorts upload sheets + `timezone`, `follow_line`, `include_credit` |
+| `studio` | `recordings`: folders where new recordings are dropped (default `~/temp gta 6`); New part lists them, cleanup trashes the hard-link twin there |
 
 Changing a `voice` value changes the TTS cache key, so lines get re-synthesised (and Gemini spends calls) on the
 next build.

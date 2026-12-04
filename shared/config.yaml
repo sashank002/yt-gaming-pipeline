@@ -42,6 +42,7 @@ shorts:
 audio:
   loudness: -14             # LUFS (YouTube target)
   true_peak: -1.5
+  aac_encoder: aac_at      # Apple AudioToolbox AAC (native ffmpeg 'aac' produced a +0.7 dBFS burst in Part 13)
   limiter_headroom: 2.5      # extra dB below true_peak for the limiter: AAC encoding overshoots (Part 12 gunfire hit -0.5 dBFS at 1.5)
   duck_threshold: 0.02      # how easily narration ducks game audio
   duck_ratio: 4             # game dips a little under narration / your voice (like most YouTubers); 10 = strong dip
@@ -142,3 +143,7 @@ upload:                     # YouTube Studio defaults, merged into every output/
   altered_content: "No: the AI narrator isn't a real person, and nothing realistic is faked"
   timezone: IST (UTC+5:30)
   follow_line: "Follow for daily GTA 6 tips through launch week."
+
+studio:                     # Pipeline Studio (./vp studio)
+  recordings:               # where new recordings are dropped (the game folders in 1-long-form/projects/ are always scanned too);
+    - "~/temp gta 6"        # cleanup also trashes the original recording here (same file as raw/, hard link)

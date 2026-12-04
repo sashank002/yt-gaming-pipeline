@@ -194,7 +194,7 @@ Server-side guards (not just greyed-out buttons):
 | Phase | Scope | Done when |
 |---|---|---|
 | **1** | FastAPI skeleton, project list, job queue with SSE progress, **commentary editor** (timeline, warnings, frame strip, play line, **edit lines**, own-voice recording per line and free takes), approval gate for Gemini | Part 12's script is reviewed and approved in the app; Gemini runs only from the app after approval |
-| **2** | Dashboard, new part flow, cut list screen, render + export check, thumbnails, metadata/upload screen, cleanup | A full part goes from recording to upload sheet without terminal commands |
+| **2** ✅ built 2026-12-04 | Dashboard, new part flow, cut list screen, render + export check, thumbnails, metadata/upload screen, cleanup, record guide | A full part goes from recording to upload sheet without terminal commands (Part 14 is the first real run) |
 | **3** | Shorts board with 9:16 preview and schedule calendar | A week of Shorts planned and rendered in the app |
 | **4** | YouTube Analytics (read-only); optional API upload | Per-video retention and click-through visible in the app |
 

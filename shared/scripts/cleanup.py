@@ -56,7 +56,10 @@ def cleanup(proj_dir, confirm=False, keep_lang="hi"):
     # original recordings hard-linked into raw/ (same file -> raw alone frees no space)
     if p.raw.exists():
         inodes = {f.stat().st_ino for f in p.raw.iterdir() if f.is_file()}  # inode = file identity; a hard link shares it
-        for parent in {p.dir.parent, p.dir.parent.parent}:
+        import os
+        from common import cfg
+        rec_dirs = [Path(os.path.expanduser(d)) for d in (cfg().get("studio", {}) or {}).get("recordings", [])]
+        for parent in {p.dir.parent, p.dir.parent.parent, *(d for d in rec_dirs if d.is_dir())}:  # + where the user drops recordings
             for f in parent.glob("*"):
                 if f.is_file() and f.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm"} and f.stat().st_ino in inodes:  # the original recording = same inode as a raw/ file
                     doomed.append(f)
